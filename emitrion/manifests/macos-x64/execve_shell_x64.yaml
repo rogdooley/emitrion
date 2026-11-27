@@ -1,0 +1,9 @@
+# macOS execve shell - x64
+# BSD syscall workflow: execve("/bin/sh", NULL, NULL)
+#
+# Build:
+#   uv run python -c "from emitrion.build_macos_x64 import build_macos_x64; r = build_macos_x64('emitrion/manifests/macos-x64/execve_shell_x64.yaml', assemble=False); print(r.asm[:200])"
+arch: x64
+os: macos
+template: ir_macos_execve_shell
+badchars: ["00", "0A", "0D"]

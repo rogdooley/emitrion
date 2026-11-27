@@ -51,7 +51,15 @@ CANONICAL_LINUX_TEMPLATES = {
     "ir_linux_file_write",
 }
 
-_VALID_TEMPLATES = CANONICAL_TEMPLATES | CANONICAL_LINUX_TEMPLATES
+CANONICAL_MACOS_TEMPLATES = {
+    "ir_macos_execve_shell",
+    "ir_macos_reverse_shell",
+    "ir_macos_bind_shell",
+    "ir_macos_exec_command",
+    "ir_macos_file_write",
+}
+
+_VALID_TEMPLATES = CANONICAL_TEMPLATES | CANONICAL_LINUX_TEMPLATES | CANONICAL_MACOS_TEMPLATES
 
 
 @dataclass
@@ -95,10 +103,12 @@ def load(path: str) -> Manifest:
     if raw_os not in _VALID_TARGET_OSES:
         errors.append(f"Unknown target OS: '{raw_os}'. Available: {sorted(_VALID_TARGET_OSES)}")
     is_linux = raw_os == TargetOS.LINUX.value
+    is_macos = raw_os == TargetOS.MACOS.value
     is_windows = raw_os == TargetOS.WINDOWS.value
-    if not is_linux and not is_windows and raw_os in _VALID_TARGET_OSES:
+    is_unix = is_linux or is_macos
+    if not is_linux and not is_macos and not is_windows and raw_os in _VALID_TARGET_OSES:
         errors.append(
-            f"Target OS '{raw_os}' is not supported yet; only 'windows' and 'linux' are available."
+            f"Target OS '{raw_os}' is not supported yet."
         )
 
     raw_arch = data.get("arch", "x86")
@@ -125,9 +135,9 @@ def load(path: str) -> Manifest:
     functions: list[str] = []
     seen_funcs: set[str] = set()
 
-    if is_linux:
+    if is_unix:
         if raw_functions:
-            errors.append("Linux manifests should not declare 'functions' (Win32 APIs).")
+            errors.append(f"{raw_os.title()} manifests should not declare 'functions' (Win32 APIs).")
     else:
         known_modules = {m.dll for m in MODULE_LOAD_ORDER}
         for name in raw_functions:
@@ -204,6 +214,14 @@ def load(path: str) -> Manifest:
                 )
             else:
                 template = raw_template
+        elif is_macos:
+            if raw_template not in CANONICAL_MACOS_TEMPLATES:
+                errors.append(
+                    f"Unknown macOS template: '{raw_template}'. "
+                    f"Available: {sorted(CANONICAL_MACOS_TEMPLATES)}"
+                )
+            else:
+                template = raw_template
         else:
             if raw_template not in _VALID_TEMPLATES:
                 errors.append(
@@ -213,8 +231,8 @@ def load(path: str) -> Manifest:
             else:
                 template = raw_template
 
-    if is_linux and arch != "x64":
-        errors.append("Linux shellcode currently supports x64 only.")
+    if is_unix and arch != "x64":
+        errors.append(f"{raw_os.title()} shellcode currently supports x64 only.")
 
     if errors:
         raise ValueError("\n".join(errors))

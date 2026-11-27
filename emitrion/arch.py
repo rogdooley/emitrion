@@ -37,6 +37,7 @@ class CallingConvention(Enum):
     WINDOWS_X86_STDCALL = "windows_x86_stdcall"
     WINDOWS_X64 = "windows_x64"
     LINUX_X64_SYSCALL = "linux_x64_syscall"
+    MACOS_X64_SYSCALL = "macos_x64_syscall"
 
 
 @dataclass(frozen=True)
@@ -62,6 +63,10 @@ class TargetSpec:
             if self.arch is Arch.X64:
                 return CallingConvention.LINUX_X64_SYSCALL
             raise ValueError(f"Linux {self.arch.value} is not yet supported")
+        if self.os is TargetOS.MACOS:
+            if self.arch is Arch.X64:
+                return CallingConvention.MACOS_X64_SYSCALL
+            raise ValueError(f"macOS {self.arch.value} is not yet supported")
         if self.os is not TargetOS.WINDOWS:
             raise ValueError(f"No calling convention is defined for target OS '{self.os.value}'")
         if self.arch is Arch.X86:
@@ -72,5 +77,7 @@ class TargetSpec:
     def is_currently_supported(self) -> bool:
         """Whether the current emitter has a pipeline for this target."""
         if self.os is TargetOS.LINUX and self.arch is Arch.X64:
+            return True
+        if self.os is TargetOS.MACOS and self.arch is Arch.X64:
             return True
         return self.os is TargetOS.WINDOWS

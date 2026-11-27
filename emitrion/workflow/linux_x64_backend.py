@@ -67,16 +67,31 @@ _WORD_REG = {
 }
 
 
-def lower_workflow_linux_x64(
+def lower_workflow_macos_x64(
     workflow: Workflow,
     layout: object,
     badchars: set[int],
     config: object | None = None,
 ) -> str:
-    ctx = _LoweringContext(layout, badchars, config)
+    """Lower a workflow for macOS x64 (BSD syscall + carry-flag normalization)."""
+    return lower_workflow_linux_x64(
+        workflow, layout, badchars, config, carry_normalize=True,
+        label_prefix="macos-x64",
+    )
+
+
+def lower_workflow_linux_x64(
+    workflow: Workflow,
+    layout: object,
+    badchars: set[int],
+    config: object | None = None,
+    carry_normalize: bool = False,
+    label_prefix: str = "linux-x64",
+) -> str:
+    ctx = _LoweringContext(layout, badchars, config, carry_normalize=carry_normalize)
     lines: list[str] = []
 
-    lines.append(f"; -- Workflow (linux-x64): {workflow.name} --")
+    lines.append(f"; -- Workflow ({label_prefix}): {workflow.name} --")
     lines.append("")
 
     lowered = {block.name: ctx.lower_block(block) for block in workflow.blocks}
@@ -104,13 +119,18 @@ def _is_terminal(block: Block) -> bool:
 
 class _LoweringContext:
 
-    def __init__(self, layout: object, badchars: set[int], config: object | None) -> None:
+    def __init__(
+        self, layout: object, badchars: set[int], config: object | None,
+        carry_normalize: bool = False,
+    ) -> None:
         self.layout = layout
         self.bc = badchars
         self.config = config
+        self.carry_normalize = carry_normalize
         self.constants: dict[str, int] = {}
         self.struct_types: dict[str, str] = {}
         self._hang_counter = 0
+        self._sc_counter = 0
 
     def lower_block(self, block: Block) -> list[str]:
         lines: list[str] = []
@@ -171,6 +191,13 @@ class _LoweringContext:
 
         lines.extend(encode_dword_into_r64(op.number, self.bc, "rax"))
         lines.append("    syscall")
+
+        if self.carry_normalize and op.result is not None:
+            self._sc_counter += 1
+            ok_label = f"_sc_ok_{self._sc_counter}"
+            lines.append(f"    jnc  {ok_label}")
+            lines.append("    neg  rax")
+            lines.append(f"{ok_label}:")
 
         if op.result is not None:
             slot = self.layout.slot(op.result)

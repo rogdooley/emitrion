@@ -176,6 +176,11 @@ class WorkflowTemplate(PayloadTemplate):
             return lower_workflow_linux_x64(
                 workflow, layout, config.badchars, config,
             )
+        if target.os is TargetOS.MACOS:
+            from .linux_x64_backend import lower_workflow_macos_x64
+            return lower_workflow_macos_x64(
+                workflow, layout, config.badchars, config,
+            )
         if target.arch is Arch.X64:
             return lower_workflow_x64(
                 workflow, cast(StackLayoutX64, layout), config.badchars, config,

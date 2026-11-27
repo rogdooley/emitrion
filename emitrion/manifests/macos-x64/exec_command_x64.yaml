@@ -1,0 +1,9 @@
+# macOS exec command - x64
+# BSD syscall workflow: execve("/bin/sh", ["/bin/sh", "-c", cmd], NULL)
+#
+# Build:
+#   uv run python -c "from emitrion.build_macos_x64 import build_macos_x64; from emitrion.payload_templates.base import TemplateConfig; r = build_macos_x64('emitrion/manifests/macos-x64/exec_command_x64.yaml', config=TemplateConfig(command='whoami'), assemble=False); print(r.asm[:200])"
+arch: x64
+os: macos
+template: ir_macos_exec_command
+badchars: ["00", "0A", "0D"]

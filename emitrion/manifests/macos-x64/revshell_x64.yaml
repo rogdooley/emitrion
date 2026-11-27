@@ -1,0 +1,9 @@
+# macOS reverse shell - x64
+# BSD syscall workflow: socket, connect, dup2 x3, execve("/bin/sh")
+#
+# Build:
+#   uv run python -c "from emitrion.build_macos_x64 import build_macos_x64; r = build_macos_x64('emitrion/manifests/macos-x64/revshell_x64.yaml', assemble=False); print(r.asm[:200])"
+arch: x64
+os: macos
+template: ir_macos_reverse_shell
+badchars: ["00", "0A", "0D"]

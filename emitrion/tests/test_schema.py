@@ -45,20 +45,46 @@ def test_manifest_x64_target_selects_windows_x64_abi(tmp_path):
     assert manifest.target.calling_convention is CallingConvention.WINDOWS_X64
 
 
-def test_recognized_but_unsupported_target_os_is_rejected(tmp_path):
+def test_macos_manifest_loads(tmp_path):
     manifest_file = tmp_path / "macos.yaml"
-    manifest_file.write_text("os: macos\nbadchars: ['00']\nfunctions: []\nstrings: []\n")
+    manifest_file.write_text(
+        "os: macos\narch: x64\nbadchars: ['00']\n"
+        "template: ir_macos_execve_shell\n"
+    )
+    m = load(str(manifest_file))
+    assert m.os == "macos"
+    assert m.arch == "x64"
+    assert m.template == "ir_macos_execve_shell"
 
-    with pytest.raises(ValueError, match="not supported yet"):
+
+def test_macos_rejects_win32_functions(tmp_path):
+    manifest_file = tmp_path / "macos_bad.yaml"
+    manifest_file.write_text(
+        "os: macos\narch: x64\nbadchars: ['00']\n"
+        "functions: [CreateProcessA]\n"
+    )
+    with pytest.raises(ValueError, match="should not declare"):
         load(str(manifest_file))
 
 
-def test_linux_requires_x64(tmp_path):
-    manifest_file = tmp_path / "linux_x86.yaml"
-    manifest_file.write_text("os: linux\narch: x86\nbadchars: ['00']\nfunctions: []\nstrings: []\n")
-
-    with pytest.raises(ValueError, match="x64 only"):
+def test_macos_rejects_linux_template(tmp_path):
+    manifest_file = tmp_path / "macos_linux_tpl.yaml"
+    manifest_file.write_text(
+        "os: macos\narch: x64\nbadchars: ['00']\n"
+        "template: ir_linux_reverse_shell\n"
+    )
+    with pytest.raises(ValueError, match="Unknown macOS template"):
         load(str(manifest_file))
+
+
+def test_unix_requires_x64(tmp_path):
+    for os_name in ("linux", "macos"):
+        manifest_file = tmp_path / f"{os_name}_x86.yaml"
+        manifest_file.write_text(
+            f"os: {os_name}\narch: x86\nbadchars: ['00']\nfunctions: []\nstrings: []\n"
+        )
+        with pytest.raises(ValueError, match="x64 only"):
+            load(str(manifest_file))
 
 
 def test_manifest_target_survives_config_override():

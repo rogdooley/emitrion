@@ -889,6 +889,13 @@ def build(
             config=config, out_dir=out_dir, assemble=assemble,
             extra_badchars=extra_badchars,
         )
+    if target.os is TargetOS.MACOS:
+        from .build_macos_x64 import build_macos_x64 as _build_macos_x64
+        return _build_macos_x64(
+            manifest_path, template_name=template_name,
+            config=config, out_dir=out_dir, assemble=assemble,
+            extra_badchars=extra_badchars,
+        )
     if target.arch is Arch.X64:
         from .build_x64 import build_x64 as _build_x64
         return _build_x64(
