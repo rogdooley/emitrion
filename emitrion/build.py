@@ -13,7 +13,7 @@ from emitrion.strings import emit_push, to_dwords
 
 from .api_database import API_DATABASE, MODULE_LOAD_ORDER
 from .api_emitter import emit_module_resolution
-from .arch import Arch
+from .arch import Arch, TargetOS
 from .build_common import (
     BuildResult,
     _apply_config_overrides,
@@ -882,6 +882,13 @@ def build(
     if extra_badchars:
         manifest.badchars |= extra_badchars
     target = manifest.target
+    if target.os is TargetOS.LINUX:
+        from .build_linux_x64 import build_linux_x64 as _build_linux_x64
+        return _build_linux_x64(
+            manifest_path, template_name=template_name,
+            config=config, out_dir=out_dir, assemble=assemble,
+            extra_badchars=extra_badchars,
+        )
     if target.arch is Arch.X64:
         from .build_x64 import build_x64 as _build_x64
         return _build_x64(
