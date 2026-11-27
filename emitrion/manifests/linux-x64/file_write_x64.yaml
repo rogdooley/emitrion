@@ -1,0 +1,4 @@
+arch: x64
+os: linux
+template: ir_linux_file_write
+badchars: ["00", "0A", "0D"]

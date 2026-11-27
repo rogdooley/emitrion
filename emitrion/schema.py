@@ -45,6 +45,10 @@ CANONICAL_TEMPLATES = {
 CANONICAL_LINUX_TEMPLATES = {
     "ir_linux_execve_shell",
     "ir_linux_reverse_shell",
+    "ir_linux_bind_shell",
+    "ir_linux_staged_socket",
+    "ir_linux_exec_command",
+    "ir_linux_file_write",
 }
 
 _VALID_TEMPLATES = CANONICAL_TEMPLATES | CANONICAL_LINUX_TEMPLATES

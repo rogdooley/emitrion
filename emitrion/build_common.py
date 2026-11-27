@@ -310,6 +310,10 @@ def _load_template(name: str) -> PayloadTemplate:
 
         "ir_linux_execve_shell":  "emitrion.workflow.linux_reference.IRLinuxExecveShellTemplate",
         "ir_linux_reverse_shell": "emitrion.workflow.linux_reference.IRLinuxReverseShellTemplate",
+        "ir_linux_bind_shell":    "emitrion.workflow.linux_reference.IRLinuxBindShellTemplate",
+        "ir_linux_staged_socket": "emitrion.workflow.linux_reference.IRLinuxStagedSocketTemplate",
+        "ir_linux_exec_command":  "emitrion.workflow.linux_reference.IRLinuxExecCommandTemplate",
+        "ir_linux_file_write":    "emitrion.workflow.linux_reference.IRLinuxFileWriteTemplate",
     }
     if name not in registry:
         raise ValueError(
