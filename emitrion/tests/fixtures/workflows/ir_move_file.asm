@@ -129,6 +129,7 @@ inc_next:
     mov  eax, [ebp-0x14]
     cmp ecx, eax
     jl find_export_loop
+    int3                        ; hash not found
 ; -- Main --
 
 ; __ALIGNMENT_NOPS__
@@ -160,26 +161,33 @@ main:
 
 ; -- String Construction --
 
-; --- src_path: "C:\source.txt" (push) ---
-; emit_push: "C:\source.txt" (null-safe)
-; ESP = pointer to "C:\source.txt\0" after pushes
+; --- src_path: "C:\source.txt" (mov) ---
+    lea  edi, [ebp-0x110]
+; emit_mov: "C:\source.txt" (null-safe)
+; 16 bytes written to [edi]
 
-    push 0x01010175
-    xor  dword ptr [esp], 0x01010101
-    push 0x78742e65
-    push 0x6372756f
-    push 0x735c3a43
-    mov  esi, esp        ; ESI = "C:\source.txt"
+    mov  eax, 0x735c3a43
+    mov  [edi], eax
+    mov  eax, 0x6372756f
+    mov  [edi+0x4], eax
+    mov  eax, 0x78742e65
+    mov  [edi+0x8], eax
+    mov  eax, 0x01010175
+    xor  eax, 0x01010101  ; decode -> 0x00000074
+    mov  [edi+0xc], eax
 
-; --- dst_path: "C:\dest.txt" (push) ---
-; emit_push: "C:\dest.txt" (null-safe)
-; ESP = pointer to "C:\dest.txt\0" after pushes
+; --- dst_path: "C:\dest.txt" (mov) ---
+    lea  edi, [ebp-0x11c]
+; emit_mov: "C:\dest.txt" (null-safe)
+; 12 bytes written to [edi]
 
-    push 0x01757975
-    xor  dword ptr [esp], 0x01010101
-    push 0x2e747365
-    push 0x645c3a43
-    mov  esi, esp        ; ESI = "C:\dest.txt"
+    mov  eax, 0x645c3a43
+    mov  [edi], eax
+    mov  eax, 0x2e747365
+    mov  [edi+0x4], eax
+    mov  eax, 0x01757975
+    xor  eax, 0x01010101  ; decode -> 0x00747874
+    mov  [edi+0x8], eax
 
 ; -- Structure Initialization --
 

@@ -129,6 +129,7 @@ inc_next:
     mov  eax, [ebp-0x14]
     cmp ecx, eax
     jl find_export_loop
+    int3                        ; hash not found
 ; -- Main --
 
 ; __ALIGNMENT_NOPS__

@@ -513,7 +513,7 @@ def _merge_template_requirements(
         for label, value in ir_strings.items():
             if label not in string_labels:
                 new_strings.append(StringEntry(
-                    label=label, value=value, method="push",
+                    label=label, value=value, method="mov",
                 ))
                 string_labels.add(label)
 

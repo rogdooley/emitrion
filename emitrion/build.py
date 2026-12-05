@@ -292,6 +292,7 @@ def _emit_framework_stubs_part2(badchars: set[int], compact: bool = False) -> st
     else:
         lines.append("    cmp ecx, eax")
     lines.append("    jl find_export_loop")
+    lines.append("    int3                        ; hash not found")
 
     return "\n".join(lines)
 
@@ -590,7 +591,33 @@ def main():
         print("[-] CreateThread failed", file=sys.stderr)
         sys.exit(1)
 
-    kernel32.WaitForSingleObject(ht, 0xFFFFFFFF)
+    WAIT_TIMEOUT = 0x00000102
+    STILL_ACTIVE = 259
+    ret = kernel32.WaitForSingleObject(ht, 0xFFFFFFFF)
+    if ret == WAIT_TIMEOUT:
+        print("[!] WaitForSingleObject timed out")
+
+    kernel32.GetExitCodeThread.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+    kernel32.GetExitCodeThread.restype = ctypes.c_int
+    exit_code = ctypes.c_ulong()
+    if kernel32.GetExitCodeThread(ht, ctypes.byref(exit_code)):
+        code = exit_code.value
+        if code == STILL_ACTIVE:
+            print("[*] Thread still running")
+        elif code == 0:
+            print("[+] Thread exited normally (code 0)")
+        elif code == 0xC0000005:
+            print(f"[-] Thread crashed: ACCESS_VIOLATION (0x{{code:08X}})")
+        elif code == 0xC0000094:
+            print(f"[-] Thread crashed: INTEGER_DIVIDE_BY_ZERO (0x{{code:08X}})")
+        elif code == 0x80000003:
+            print(f"[-] Thread hit breakpoint: STATUS_BREAKPOINT (0x{{code:08X}})")
+        elif code >= 0x80000000:
+            print(f"[-] Thread terminated with exception 0x{{code:08X}}")
+        else:
+            print(f"[*] Thread exit code: {{code}} (0x{{code:08X}})")
+    else:
+        print("[!] GetExitCodeThread failed")
 
 
 if __name__ == "__main__":
@@ -737,11 +764,14 @@ def compose_asm(
     config = config or TemplateConfig()
     template_name = type(template).__name__ if template else "none"
 
-    # Manifest push-strings whose value matches a DLL name are handled inline
-    # in the module-loading block; skip them in the string section.
+    # Push-method strings whose value matches a DLL name are handled inline
+    # by _dll_load_block (push + call + cleanup). Non-push strings (mov, xor,
+    # etc.) write to their EBP-relative slot and must NOT be skipped, because
+    # the workflow payload references them by slot address.
     dll_names = {info.dll for info in MODULE_LOAD_ORDER}
     dll_string_labels = {
-        e.label for e in manifest.strings if e.value in dll_names
+        e.label for e in manifest.strings
+        if e.value in dll_names and e.method == "push"
     }
 
     compact = config.compact

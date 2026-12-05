@@ -29,6 +29,8 @@ def emit_structure(name: str, layout: StackLayout, badchars: set[int]) -> str:
         return _emit_wsadata(ref)
     elif name == "sockaddr_in":
         return _emit_sockaddr_in(ref, offset, badchars)
+    elif name == "CHAR_BUFFER_260":
+        return _emit_char_buffer(ref, offset, slot.size, badchars)
     else:
         size = slot.size
         return "\n".join([
@@ -36,6 +38,26 @@ def emit_structure(name: str, layout: StackLayout, badchars: set[int]) -> str:
             f"; No initialization template available for {name}.",
             "",
         ])
+
+
+def _emit_char_buffer(ref: str, offset: int, size: int, badchars: set[int]) -> str:
+    dwords = size // 4
+    lines = [
+        f"; --- CHAR_BUFFER_260 at {ref} ({hex(size)} bytes) ---",
+        "",
+        "    xor  eax, eax",
+        *safe_lea("edi", "ebp", offset, badchars),
+        "    xor  ecx, ecx",
+    ]
+    lines.extend(encode_byte(dwords, badchars, "cl"))
+    lines += [
+        "char_buf_zero_loop:",
+        "    mov  [edi], eax",
+        "    add  edi, 4",
+        "    loop char_buf_zero_loop",
+        "",
+    ]
+    return "\n".join(lines)
 
 
 def _emit_startupinfoa(ref: str, offset: int, badchars: set[int]) -> str:

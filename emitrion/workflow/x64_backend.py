@@ -132,6 +132,7 @@ class _LoweringContextX64:
         self.config = config
         self.constants: dict[str, int] = {}
         self.struct_types: dict[str, str] = {}
+        self.string_values: dict[str, str] = {}
         self._hang_counter = 0
 
     def lower_block(self, block: Block) -> list[str]:
@@ -151,7 +152,11 @@ class _LoweringContextX64:
             self.struct_types[op.name] = op.struct_type
             return []
 
-        if isinstance(op, (ConstructString, AllocateLocal)):
+        if isinstance(op, ConstructString):
+            self.string_values[op.name] = op.value
+            return []
+
+        if isinstance(op, AllocateLocal):
             return []
 
         if isinstance(op, ZeroStruct):
@@ -258,6 +263,33 @@ class _LoweringContextX64:
 
         return ([f"    ; WARNING: cannot resolve Input('{name}')"], target_reg)
 
+    def _try_elide_loadlib(self, op: CallAPI) -> list[str] | None:
+        """If this is a LoadLibraryA call for a DLL already loaded by the
+        build pipeline, return a load-from-slot sequence instead."""
+        if op.api_name != "LoadLibraryA" or len(op.arguments) != 1:
+            return None
+        arg = op.arguments[0]
+        if not isinstance(arg, AddressOf):
+            return None
+        dll_name = self.string_values.get(arg.name)
+        if dll_name is None:
+            return None
+        try:
+            mod_slot = self.layout.slot(dll_name)
+        except KeyError:
+            return None
+        if mod_slot.category != "module_base":
+            return None
+        lines: list[str] = []
+        lines.append("")
+        lines.append(f"    ; LoadLibraryA({dll_name}) elided: already loaded by pipeline")
+        if op.result is not None:
+            result_slot = self.layout.slot(op.result)
+            lines.extend(safe_mem_load_x64("rax", "rsp", mod_slot.offset, self.bc))
+            lines.extend(safe_qword_store("rsp", result_slot.offset, "rax", self.bc))
+            lines.append(f"    ; -> {op.result}")
+        return lines
+
     def _lower_call(self, op: CallAPI) -> list[str]:
         """Lower a CallAPI to Microsoft x64 calling convention.
 
@@ -266,6 +298,10 @@ class _LoweringContextX64:
         Shadow space (32 bytes) is always reserved at [RSP+0x00..0x1F].
         The stack must be 16-byte aligned at the CALL instruction.
         """
+        elided = self._try_elide_loadlib(op)
+        if elided is not None:
+            return elided
+
         lines: list[str] = []
         api_slot = self.layout.slot(op.api_name)
 

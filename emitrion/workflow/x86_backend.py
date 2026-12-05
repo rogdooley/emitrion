@@ -149,6 +149,7 @@ class _LoweringContext:
         self.config = config
         self.constants: dict[str, int] = {}
         self.struct_types: dict[str, str] = {}
+        self.string_values: dict[str, str] = {}
         self._hang_counter = 0
 
     def lower_block(self, block: Block) -> list[str]:
@@ -170,7 +171,11 @@ class _LoweringContext:
             self.struct_types[op.name] = op.struct_type
             return []
 
-        if isinstance(op, (ConstructString, AllocateLocal)):
+        if isinstance(op, ConstructString):
+            self.string_values[op.name] = op.value
+            return []
+
+        if isinstance(op, AllocateLocal):
             return []
 
         if isinstance(op, ZeroStruct):
@@ -266,7 +271,16 @@ class _LoweringContext:
         return ([f"    ; WARNING: cannot resolve Input('{name}')"], "eax")
 
     def _lower_call(self, op: CallAPI) -> list[str]:
-        """Lower a CallAPI to stdcall push sequence + call."""
+        """Lower a CallAPI to stdcall push sequence + call.
+
+        LoadLibraryA calls whose target DLL already has a module-base slot
+        in the layout are elided: the build pipeline loaded them, so we
+        just read the stored base instead of incrementing the ref-count.
+        """
+        elided = self._try_elide_loadlib(op)
+        if elided is not None:
+            return elided
+
         lines: list[str] = []
         api_off = -self.layout.slot(op.api_name).offset
 
@@ -296,6 +310,35 @@ class _LoweringContext:
             lines.extend(safe_mem_store("ebp", result_off, "eax", self.bc))
             lines.append(f"    ; -> {op.result}")
 
+        return lines
+
+    def _try_elide_loadlib(self, op: CallAPI) -> list[str] | None:
+        """If this is a LoadLibraryA call for a DLL already loaded by the
+        build pipeline (i.e. it has a module-base slot in the layout),
+        return a load-from-slot sequence instead of a call."""
+        if op.api_name != "LoadLibraryA" or len(op.arguments) != 1:
+            return None
+        arg = op.arguments[0]
+        if not isinstance(arg, AddressOf):
+            return None
+        dll_name = self.string_values.get(arg.name)
+        if dll_name is None:
+            return None
+        try:
+            mod_slot = self.layout.slot(dll_name)
+        except KeyError:
+            return None
+        if mod_slot.category != "module_base":
+            return None
+        lines: list[str] = []
+        lines.append("")
+        lines.append(f"    ; LoadLibraryA({dll_name}) elided: already loaded by pipeline")
+        if op.result is not None:
+            mod_off = -mod_slot.offset
+            result_off = -self.layout.slot(op.result).offset
+            lines.extend(safe_mem_load("eax", "ebp", mod_off, self.bc))
+            lines.extend(safe_mem_store("ebp", result_off, "eax", self.bc))
+            lines.append(f"    ; -> {op.result}")
         return lines
 
     def _lower_store_local(self, op: StoreLocal) -> list[str]:
