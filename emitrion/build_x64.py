@@ -695,7 +695,8 @@ def generate_debug_runner_x64(asm: str) -> str:
     if config_strings:
         string_ref_lines = "\nConfigurable strings (search CODE for the label to find the push block):\n"
         for label, value in config_strings:
-            string_ref_lines += f"  {label}: \"{value}\"\n"
+            escaped_value = value.replace("\\", "\\\\")
+            string_ref_lines += f"  {label}: \"{escaped_value}\"\n"
         string_ref_lines += (
             "\nTo change a string (e.g. IP address in src_path or url):\n"
             "  1. Search this file for '# --- <label>' to find the push block\n"
