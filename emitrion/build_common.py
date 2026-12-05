@@ -315,6 +315,8 @@ def _load_template(name: str) -> PayloadTemplate:
         "ir_linux_exec_command":  "emitrion.workflow.linux_reference.IRLinuxExecCommandTemplate",
         "ir_linux_file_write":    "emitrion.workflow.linux_reference.IRLinuxFileWriteTemplate",
 
+        "ir_url_download_move_exec": "emitrion.workflow.reference.IRUrlDownloadMoveExecTemplate",
+
         "ir_macos_execve_shell":  "emitrion.workflow.macos_reference.IRMacOSExecveShellTemplate",
         "ir_macos_reverse_shell": "emitrion.workflow.macos_reference.IRMacOSReverseShellTemplate",
         "ir_macos_bind_shell":    "emitrion.workflow.macos_reference.IRMacOSBindShellTemplate",

@@ -1,0 +1,9 @@
+# URLDownloadToFileA + MoveFileA + WinExec - x86
+# Download to staging path, move to final destination, execute
+#
+# OSED exam variant: HTTP download + MoveFileA + execute + terminate
+#
+# Build:
+#   uv run emitrion emitrion/manifests/win-x86/url_download_move_exec.yaml --no-assemble --out emitter_out/
+template: ir_url_download_move_exec
+badchars: ["00", "0A", "0D"]
