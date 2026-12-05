@@ -345,14 +345,14 @@ def test_try_assemble_collects_backend_errors(monkeypatch):
     monkeypatch.setattr(
         common_module,
         "_try_assemble_nasm",
-        lambda asm: (None, "nasm: parser: instruction expected"),
+        lambda asm: (None, "nasm: parser: instruction expected", None),
     )
 
-    raw, assembler, errors = common_module._try_assemble("invalid asm")
+    result = common_module._try_assemble("invalid asm")
 
-    assert raw is None
-    assert assembler is None
-    assert errors == [
+    assert result.raw is None
+    assert result.assembler is None
+    assert result.errors == [
         "keystone: invalid operand",
         "nasm: parser: instruction expected",
     ]
@@ -366,7 +366,7 @@ def test_build_exposes_assembler_errors(monkeypatch, manifest_dir, tmp_path):
     monkeypatch.setattr(
         common_module,
         "_try_assemble",
-        lambda asm: (None, None, expected),
+        lambda asm: common_module._AssembleResult(errors=expected),
     )
 
     result = build_module.build(
@@ -387,7 +387,9 @@ def test_build_rejects_assembled_badchars(monkeypatch, manifest_dir, tmp_path):
     monkeypatch.setattr(
         common_module,
         "_try_assemble",
-        lambda asm: (b"\x90\x00\xc3", "keystone", []),
+        lambda asm: common_module._AssembleResult(
+            raw=b"\x90\x00\xc3", assembler="keystone",
+        ),
     )
 
     result = build_module.build(

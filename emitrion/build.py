@@ -24,6 +24,7 @@ from .build_common import (
     _bytes_to_py,
     _check_badchars,
     _generate_xor_wrapper,
+    _get_nasm_version,
     _load_template,
     _merge_template_requirements,
     _resolve_lhost,
@@ -551,6 +552,35 @@ def main():
     print()
     print(f'shellcode = b"' + "".join(f"\\\\x{{b:02x}}" for b in shellcode) + '"')
     print()
+
+    # Load symbol map if present alongside this script.
+    import hashlib
+    import json
+    import pathlib as _pathlib
+    _map_path = _pathlib.Path(__file__).with_name("symbols.json")
+    if _map_path.exists():
+        try:
+            _smap = json.loads(_map_path.read_text())
+            _expected = _smap.get("binary_sha256", "")
+            _actual = hashlib.sha256(shellcode).hexdigest()
+            if _expected == _actual:
+                print(f"[+] Symbol map loaded ({{len(_smap['symbols'])}} labels)")
+                print(f"[+] Save base:    r @$t0 = {{ptr:#010x}}")
+                print()
+                for _sym in _smap["symbols"]:
+                    _off = _sym["offset"]
+                    _addr = ptr + _off
+                    print(f"    bp {{_addr:#010x}}    ; @$t0+0x{{_off:x}}  {{_sym['name']}}")
+                print()
+            else:
+                print(f"[!] Symbol map stale (sha256 mismatch), skipping")
+                print(f"    map:       {{_expected[:16]}}...")
+                print(f"    assembled: {{_actual[:16]}}...")
+                print()
+        except Exception as _e:
+            print(f"[!] Could not load symbol map: {{_e}}")
+            print()
+
     # Do not continue until WinDbg is attached to this python.exe instance.
     input("... attach WinDbg, then press Enter to execute ...")
 
@@ -928,8 +958,26 @@ def build(
     encoded_bytes: bytes | None = None
     encoder_report: str | None = None
 
+    nasm_listing: str | None = None
+    symbol_map_json: str | None = None
+    symbol_map_txt: str | None = None
+
     if assemble:
-        raw, assembler, asm, asm_errors = _assemble_aligned(asm, manifest_badchars)
+        asm_result = _assemble_aligned(asm, manifest_badchars)
+        raw = asm_result.raw
+        assembler = asm_result.assembler
+        asm = asm_result.asm
+        asm_errors = asm_result.errors
+        nasm_listing = asm_result.nasm_listing
+        if raw and nasm_listing:
+            from .symbol_map import build_symbol_map
+            smap = build_symbol_map(
+                nasm_listing, raw,
+                architecture="x86",
+                assembler_version=_get_nasm_version(),
+            )
+            symbol_map_json = smap.to_json()
+            symbol_map_txt = smap.to_text()
         if raw:
             scan_result = scan(raw, manifest_badchars)
             if not scan_result.clean:
@@ -965,6 +1013,9 @@ def build(
         layout=layout,
         assembler=assembler,
         asm_errors=asm_errors if asm_errors else None,
+        nasm_listing=nasm_listing,
+        symbol_map_json=symbol_map_json,
+        symbol_map_txt=symbol_map_txt,
         encoded_bytes=encoded_bytes,
         encoder_report=encoder_report,
         xor_wrapper=_generate_xor_wrapper("x86", manifest_badchars),
@@ -1124,6 +1175,9 @@ def main() -> None:
         print(f"[+] Shellcode: {len(result.shellcode_bytes)} bytes (raw)")
         print(f"[+] Hex:       {args.out}/bin/shellcode.{{bin,hex,py,c}}")
         print(f"[+] Harness:   {args.out}/bin/test_harness.py")
+        if result.symbol_map_json:
+            print(f"[+] Symbols:   {args.out}/asm/symbols.{{json,txt}}")
+            print(f"[+] Listing:   {args.out}/asm/listing.lst")
         if result.encoded_bytes:
             print(f"[+] Encoded:   {len(result.encoded_bytes)} bytes (XOR)")
             print(f"[+] Encoded:   {args.out}/bin/shellcode_encoded.{{bin,hex,py,c}}")

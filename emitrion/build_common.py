@@ -13,7 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from .api_database import API_DATABASE, MODULE_LOAD_ORDER, STRUCT_DATABASE
@@ -58,6 +58,9 @@ class BuildResult:
     layout: object | None = None
     assembler: str | None = None
     asm_errors: list[str] | None = None
+    nasm_listing: str | None = None
+    symbol_map_json: str | None = None
+    symbol_map_txt: str | None = None
     encoded_bytes: bytes | None = None
     encoder_report: str | None = None
     xor_wrapper: str | None = None
@@ -171,41 +174,68 @@ def _try_assemble_keystone(asm: str) -> tuple[bytes | None, str | None]:
         return None, f"keystone: {e}"
 
 
-def _try_assemble_nasm(asm: str) -> tuple[bytes | None, str | None]:
-    """Try nasm. Returns (bytes, None) on success or (None, error_msg)."""
+def _get_nasm_version() -> str:
+    """Get the NASM version string, or empty if unavailable."""
+    try:
+        result = subprocess.run(
+            ["nasm", "--version"], capture_output=True, text=True,
+        )
+        m = re.search(r"version\s+([\d.]+)", result.stdout)
+        return m.group(1) if m else ""
+    except Exception:
+        return ""
+
+
+def _try_assemble_nasm(
+    asm: str,
+) -> tuple[bytes | None, str | None, str | None]:
+    """Try nasm. Returns (bytes, None, listing) on success or (None, error_msg, None)."""
     if not shutil.which("nasm"):
-        return None, None
+        return None, None, None
     try:
         with tempfile.TemporaryDirectory() as tmpdir:
             src = pathlib.Path(tmpdir) / "shellcode.asm"
             out = pathlib.Path(tmpdir) / "shellcode.bin"
+            lst = pathlib.Path(tmpdir) / "shellcode.lst"
             _write_text(src, _to_nasm(asm))
             result = subprocess.run(
-                ["nasm", "-f", "bin", "-o", str(out), str(src)],
+                ["nasm", "-f", "bin", "-o", str(out), "-l", str(lst), str(src)],
                 capture_output=True,
                 text=True,
             )
             if result.returncode != 0:
-                return None, f"nasm: {result.stderr.strip()}"
-            return out.read_bytes(), None
+                return None, f"nasm: {result.stderr.strip()}", None
+            listing = lst.read_text(encoding="utf-8") if lst.exists() else None
+            return out.read_bytes(), None, listing
     except Exception as e:
-        return None, f"nasm: {e}"
+        return None, f"nasm: {e}", None
 
 
-def _try_assemble(asm: str) -> tuple[bytes, str, list[str]] | tuple[None, None, list[str]]:
-    """Try keystone, then nasm. Returns (bytes, assembler_name, errors) or (None, None, errors)."""
+@dataclass
+class _AssembleResult:
+    """Internal result from the assembler backends."""
+    raw: bytes | None = None
+    assembler: str | None = None
+    errors: list[str] = field(default_factory=list)
+    nasm_listing: str | None = None
+
+
+def _try_assemble(asm: str) -> _AssembleResult:
+    """Try keystone, then nasm. Returns assembled bytes and metadata."""
     errors: list[str] = []
     raw, err = _try_assemble_keystone(asm)
     if raw is not None:
-        return raw, "keystone", errors
+        return _AssembleResult(raw=raw, assembler="keystone", errors=errors)
     if err:
         errors.append(err)
-    raw, err = _try_assemble_nasm(asm)
+    raw, err, listing = _try_assemble_nasm(asm)
     if raw is not None:
-        return raw, "nasm", errors
+        return _AssembleResult(
+            raw=raw, assembler="nasm", errors=errors, nasm_listing=listing,
+        )
     if err:
         errors.append(err)
-    return None, None, errors
+    return _AssembleResult(errors=errors)
 
 
 def _check_badchars(raw: bytes, badchars: set[int]) -> list[str]:
@@ -234,9 +264,19 @@ def _call_disp_has_badchar(raw: bytes, badchars: set[int]) -> bool:
     return False
 
 
+@dataclass
+class _AlignedAssembleResult:
+    """Result from aligned assembly."""
+    raw: bytes | None = None
+    assembler: str | None = None
+    asm: str = ""
+    errors: list[str] = field(default_factory=list)
+    nasm_listing: str | None = None
+
+
 def _assemble_aligned(
     asm: str, badchars: set[int], max_nops: int = 64,
-) -> tuple[bytes | None, str | None, str, list[str]]:
+) -> _AlignedAssembleResult:
     """Try assembling with 0..max_nops alignment NOPs before main.
 
     CALL rel32 displacement bytes can land on a forbidden value purely due to
@@ -247,19 +287,29 @@ def _assemble_aligned(
 
     Only call-displacement bytes are checked here; content badchars (literal
     bytes in the payload) are handled separately by build().
-
-    Returns (bytes, assembler_name, asm_with_nops, errors).
     """
     _PLACEHOLDER = "; __ALIGNMENT_NOPS__"
     for n in range(max_nops + 1):
         nops = "\n".join("    nop" for _ in range(n)) if n > 0 else ""
         candidate = asm.replace(_PLACEHOLDER, nops, 1)
-        raw, assembler, errs = _try_assemble(candidate)
-        if raw is None:
-            return None, None, candidate, errs
-        if not _call_disp_has_badchar(raw, badchars):
-            return raw, assembler, candidate, []
-    return raw, assembler, candidate, []
+        result = _try_assemble(candidate)
+        if result.raw is None:
+            return _AlignedAssembleResult(
+                asm=candidate, errors=result.errors,
+            )
+        if not _call_disp_has_badchar(result.raw, badchars):
+            return _AlignedAssembleResult(
+                raw=result.raw,
+                assembler=result.assembler,
+                asm=candidate,
+                nasm_listing=result.nasm_listing,
+            )
+    return _AlignedAssembleResult(
+        raw=result.raw,
+        assembler=result.assembler,
+        asm=candidate,
+        nasm_listing=result.nasm_listing,
+    )
 
 
 def _validate_badchars(raw: bytes, badchars: set[int]) -> list[str]:
@@ -534,6 +584,13 @@ def write_outputs(result: BuildResult, out_dir: str) -> None:
     if result.code_snippet:
         _write_text(base / "asm" / "code_snippet.py", result.code_snippet)
     _write_text(base / "Documentation" / "contract.md", result.contract_md)
+
+    if result.nasm_listing:
+        _write_text(base / "asm" / "listing.lst", result.nasm_listing)
+    if result.symbol_map_json:
+        _write_text(base / "asm" / "symbols.json", result.symbol_map_json)
+    if result.symbol_map_txt:
+        _write_text(base / "asm" / "symbols.txt", result.symbol_map_txt)
 
     if result.shellcode_bytes:
         (base / "bin").mkdir(parents=True, exist_ok=True)
