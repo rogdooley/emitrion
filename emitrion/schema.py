@@ -41,6 +41,7 @@ CANONICAL_TEMPLATES = {
     "ir_staged_socket",
     "ir_download_persist",
     "ir_url_download_move_exec",
+    "ir_copy_userprofile_exec",
 }
 
 CANONICAL_LINUX_TEMPLATES = {

