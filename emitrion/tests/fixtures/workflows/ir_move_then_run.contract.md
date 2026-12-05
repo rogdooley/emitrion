@@ -48,7 +48,7 @@ _No structures._
 
 | Offset | Label | Value | Size |
 |--------|-------|-------|------|
-| `[ebp-0x124]` | src_path | \\192.168.1.10\kalismb\payload.exe | 36 |
+| `[ebp-0x124]` | src_path | \\192.168.1.10\share\payload.exe | 36 |
 | `[ebp-0x140]` | dst_path | C:\Windows\Temp\payload.exe | 28 |
 
 ---
@@ -138,7 +138,7 @@ VOID ExitProcess(UINT uExitCode)
 
 **Source path (moved, not copied):**
 ```
-\\192.168.1.10\kalismb\payload.exe
+\\192.168.1.10\share\payload.exe
 ```
 
 **Destination path (also executed):**

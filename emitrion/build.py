@@ -428,7 +428,7 @@ if __name__ == "__main__":
 def _extract_configurable_strings(asm: str) -> list[tuple[str, str]]:
     """Extract (label, value) pairs from string comment markers in the assembly.
 
-    Looks for lines like:  ; --- src_path: "\\\\kali\\met\\met.exe" (push) ---
+    Looks for lines like:  ; --- src_path: "\\\\192.168.1.10\\share\\met.exe" (push) ---
     Skips DLL loader strings (advapi_dll, urlmon_dll, etc.) since those
     are fixed and not user-configurable.
     """
