@@ -1051,6 +1051,7 @@ def build(
         if _bin_size is None:
             _bin_size = _smap.get("binary_size")
     slot_names = {s.name for s in layout.all_slots()}
+    struct_slots = [s.name for s in layout.slots_by_category("structure")]
     checkpoints_json = generate_checkpoints_json(
         arch="x86",
         frame_size=layout.frame_size,
@@ -1058,6 +1059,7 @@ def build(
         binary_size=_bin_size,
         symbol_names=_sym_names,
         slot_names=slot_names,
+        structure_slots=struct_slots,
     )
 
     return BuildResult(

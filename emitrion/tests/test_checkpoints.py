@@ -79,6 +79,21 @@ class TestCheckpointMetadataSemantics:
             "SC-06 must acknowledge that output buffers may be uninitialized"
         )
 
+    def test_sc06_lists_only_initialized_structures(self):
+        structs = ["STARTUPINFOA", "PROCESS_INFORMATION", "CHAR_BUFFER_128"]
+        cp_json = generate_checkpoints_json(
+            arch="x86", frame_size=0x400,
+            structure_slots=structs,
+        )
+        cp = json.loads(cp_json)
+        sc06 = next(c for c in cp["checkpoints"] if c["id"] == "SC-06")
+        obs = next(o for o in sc06["observations"] if o["type"] == "slot_inspect")
+        assert "STARTUPINFOA" in obs["slots"]
+        assert "PROCESS_INFORMATION" in obs["slots"]
+        assert "CHAR_BUFFER_128" not in obs["slots"], (
+            "SC-06 must not include uninitialized output buffers"
+        )
+
     def test_sc07_does_not_claim_all_populated(self):
         cp_json = generate_checkpoints_json(arch="x86", frame_size=0x400)
         cp = json.loads(cp_json)

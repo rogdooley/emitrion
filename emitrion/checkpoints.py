@@ -12,6 +12,14 @@ from typing import Any
 
 SCHEMA_VERSION = 1
 
+INITIALIZED_STRUCTURES = {
+    "STARTUPINFOA",
+    "PROCESS_INFORMATION",
+    "WSADATA",
+    "sockaddr_in",
+    "CHAR_BUFFER_260",
+}
+
 FRAMEWORK_CHECKPOINTS: list[dict[str, Any]] = [
     {
         "id": "SC-01",
@@ -124,9 +132,8 @@ FRAMEWORK_CHECKPOINTS: list[dict[str, Any]] = [
         ),
         "observations": [
             {
-                "type": "slot_category",
-                "category": "structure",
-                "note": "Output buffers may contain uninitialized stack data",
+                "type": "slot_inspect",
+                "slots": "__INITIALIZED_STRUCTS__",
             },
         ],
     },
@@ -190,12 +197,20 @@ def generate_checkpoints_json(
     binary_size: int | None = None,
     symbol_names: set[str] | None = None,
     slot_names: set[str] | None = None,
+    structure_slots: list[str] | None = None,
 ) -> str:
     """Generate checkpoints.json content.
 
     Validates that referenced symbols and slots exist when those sets are
     provided. Raises ValueError on inconsistency.
+
+    structure_slots: ordered list of structure slot names from the layout.
+    Used to resolve SC-06 observations to only the initialized structures.
     """
+    initialized = []
+    if structure_slots is not None:
+        initialized = [s for s in structure_slots if s in INITIALIZED_STRUCTURES]
+
     checkpoints = []
     for cp in FRAMEWORK_CHECKPOINTS:
         if symbol_names is not None and cp["symbol"] not in symbol_names:
@@ -205,6 +220,9 @@ def generate_checkpoints_json(
             for obs in entry["observations"]:
                 if obs["type"] == "stack_displacement":
                     obs["expected"] = frame_size
+        entry["observations"] = _resolve_observations(
+            entry["observations"], initialized,
+        )
         _validate_slot_refs(entry, slot_names)
         checkpoints.append(entry)
 
@@ -228,6 +246,20 @@ def generate_checkpoints_json(
     obj["diagnostic_traps"] = traps
 
     return json.dumps(obj, indent=2) + "\n"
+
+
+def _resolve_observations(
+    observations: list[dict[str, Any]],
+    initialized_structs: list[str],
+) -> list[dict[str, Any]]:
+    """Replace __INITIALIZED_STRUCTS__ placeholder with actual slot names."""
+    out = []
+    for obs in observations:
+        obs = dict(obs)
+        if obs.get("slots") == "__INITIALIZED_STRUCTS__":
+            obs["slots"] = list(initialized_structs) if initialized_structs else []
+        out.append(obs)
+    return out
 
 
 def _validate_slot_refs(

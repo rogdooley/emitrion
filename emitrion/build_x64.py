@@ -1245,12 +1245,14 @@ def build_x64(
     contract_md = _emit_contract_md_x64(manifest, layout, sc_bytes)
 
     slot_names = {s.name for s in layout.all_slots()}
+    struct_slots = [s.name for s in layout.slots_by_category("structure")]
     checkpoints_json = generate_checkpoints_json(
         arch="x64",
         frame_size=layout.frame_size,
         binary_sha256=None,
         binary_size=len(sc_bytes) if sc_bytes else None,
         slot_names=slot_names,
+        structure_slots=struct_slots,
     )
 
     return BuildResult(
