@@ -1141,6 +1141,7 @@ def build_x64(
         _bytes_to_py,
         _load_template,
         _merge_template_requirements,
+        serialize_stack_layout,
     )
     from .schema import load as load_manifest
     from .stack_alloc_x64 import build_layout_x64
@@ -1244,6 +1245,7 @@ def build_x64(
         c_array=_bytes_to_c(sc_bytes) if sc_bytes else None,
         debug_runner=generate_debug_runner_x64(asm),
         layout=layout,
+        stack_layout_json=serialize_stack_layout(layout, "x64"),
         assembler=assembler,
         asm_errors=asm_errors if asm_errors else None,
         encoded_bytes=encoded_bytes,

@@ -30,6 +30,7 @@ from .build_common import (
     _resolve_lhost,
     _strip_comments,  # noqa: F401 - compatibility re-export for build consumers
     _to_keystone,
+    serialize_stack_layout,
     _to_nasm,  # noqa: F401 - compatibility re-export for build consumers
     _write_text,  # noqa: F401 - compatibility re-export for build consumers
     write_outputs,
@@ -1037,6 +1038,7 @@ def build(
         debug_runner=_generate_debug_runner(asm),
         code_snippet=_generate_code_snippet(asm),
         layout=layout,
+        stack_layout_json=serialize_stack_layout(layout, "x86"),
         assembler=assembler,
         asm_errors=asm_errors if asm_errors else None,
         nasm_listing=nasm_listing,
@@ -1204,6 +1206,8 @@ def main() -> None:
         if result.symbol_map_json:
             print(f"[+] Symbols:   {args.out}/asm/symbols.{{json,txt}}")
             print(f"[+] Listing:   {args.out}/asm/listing.lst")
+        if result.stack_layout_json:
+            print(f"[+] Stack:     {args.out}/asm/stack_layout.json")
         if result.encoded_bytes:
             print(f"[+] Encoded:   {len(result.encoded_bytes)} bytes (XOR)")
             print(f"[+] Encoded:   {args.out}/bin/shellcode_encoded.{{bin,hex,py,c}}")
@@ -1225,6 +1229,8 @@ def main() -> None:
             sys.exit(1)
         else:
             print("[*] Assembly skipped (--no-assemble)")
+            if result.stack_layout_json:
+                print(f"[+] Stack:     {args.out}/asm/stack_layout.json")
 
 
 if __name__ == "__main__":

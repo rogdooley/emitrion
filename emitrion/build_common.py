@@ -6,6 +6,7 @@ imported utilities from build.py. Both orchestrators now import from here.
 from __future__ import annotations
 
 import importlib
+import json
 import os
 import pathlib
 import re
@@ -61,9 +62,41 @@ class BuildResult:
     nasm_listing: str | None = None
     symbol_map_json: str | None = None
     symbol_map_txt: str | None = None
+    stack_layout_json: str | None = None
     encoded_bytes: bytes | None = None
     encoder_report: str | None = None
     xor_wrapper: str | None = None
+
+
+# ---------------------------------------------------------------------------
+# Stack layout serialization
+# ---------------------------------------------------------------------------
+
+
+def serialize_stack_layout(layout: object, arch: str) -> str:
+    """Serialize a StackLayout or StackLayoutX64 to JSON for WinDbg tooling."""
+    slots = layout.all_slots()
+    ref_attr = "ebp_ref" if arch == "x86" else "rsp_ref"
+    slot_dicts = []
+    for s in slots:
+        entry = {
+            "name": s.name,
+            "offset": s.offset,
+            "offset_hex": f"0x{s.offset:02x}",
+            "size": s.size,
+            "category": s.category,
+        }
+        if hasattr(s, ref_attr):
+            entry["ref"] = getattr(s, ref_attr)
+        slot_dicts.append(entry)
+
+    obj = {
+        "arch": arch,
+        "frame_size": layout.frame_size,
+        "frame_size_hex": f"0x{layout.frame_size:x}",
+        "slots": slot_dicts,
+    }
+    return json.dumps(obj, indent=2) + "\n"
 
 
 # ---------------------------------------------------------------------------
@@ -619,6 +652,8 @@ def write_outputs(result: BuildResult, out_dir: str) -> None:
         _write_text(base / "asm" / "symbols.json", result.symbol_map_json)
     if result.symbol_map_txt:
         _write_text(base / "asm" / "symbols.txt", result.symbol_map_txt)
+    if result.stack_layout_json:
+        _write_text(base / "asm" / "stack_layout.json", result.stack_layout_json)
 
     if result.shellcode_bytes:
         (base / "bin").mkdir(parents=True, exist_ok=True)
