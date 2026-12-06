@@ -12,7 +12,7 @@ import sys
 from emitrion.strings import emit_push, to_dwords
 
 from .api_database import API_DATABASE, MODULE_LOAD_ORDER
-from .api_emitter import emit_module_resolution
+from .api_emitter import emit_getprocaddress_resolution, emit_module_resolution
 from .arch import Arch, TargetOS
 from .build_common import (
     BuildResult,
@@ -338,14 +338,7 @@ def _dll_load_block(dll: str, manifest: Manifest, layout: StackLayout) -> str:
     ]
     lines.extend(safe_add_imm("esp", cleanup, bc, tmp="ecx"))
     lines.append("    ; pop string from stack")
-    lines += [
-        "",
-        *safe_mem_load("ebx", "ebp", module_off, bc),
-        "    call get_export_directory",
-        "    call get_export_tables",
-        "    call save_export_context",
-        "",
-    ]
+    lines.append("")
     return "\n".join(lines)
 
 
@@ -849,7 +842,10 @@ def compose_asm(
                 )
             parts.append(_dll_load_block(mi.dll, manifest, layout))
 
-        resolution = emit_module_resolution(manifest, layout, mi.dll)
+        if mi.load_via == "LoadLibraryA":
+            resolution = emit_getprocaddress_resolution(manifest, layout, mi.dll)
+        else:
+            resolution = emit_module_resolution(manifest, layout, mi.dll)
         if resolution.strip():
             parts.append(resolution)
 

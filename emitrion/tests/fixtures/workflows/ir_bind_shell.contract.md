@@ -30,25 +30,26 @@ Frame: `mov ebp, esp` / `sub esp, 0x300` (0x300 bytes reserved)
 
 | Offset | API | Module |
 |--------|-----|--------|
-| `[ebp-0x28]` | LoadLibraryA | kernel32.dll |
-| `[ebp-0x2c]` | WSAStartup | ws2_32.dll |
-| `[ebp-0x30]` | WSASocketA | ws2_32.dll |
-| `[ebp-0x34]` | bind | ws2_32.dll |
-| `[ebp-0x38]` | listen | ws2_32.dll |
-| `[ebp-0x3c]` | accept | ws2_32.dll |
-| `[ebp-0x40]` | CreateProcessA | kernel32.dll |
-| `[ebp-0x44]` | ExitProcess | kernel32.dll |
+| `[ebp-0x28]` | GetProcAddress | kernel32.dll |
+| `[ebp-0x2c]` | LoadLibraryA | kernel32.dll |
+| `[ebp-0x30]` | WSAStartup | ws2_32.dll |
+| `[ebp-0x34]` | WSASocketA | ws2_32.dll |
+| `[ebp-0x38]` | bind | ws2_32.dll |
+| `[ebp-0x3c]` | listen | ws2_32.dll |
+| `[ebp-0x40]` | accept | ws2_32.dll |
+| `[ebp-0x44]` | CreateProcessA | kernel32.dll |
+| `[ebp-0x48]` | ExitProcess | kernel32.dll |
 
 ## Variables
 
 | Offset | Variable | Size |
 |--------|----------|------|
-| `[ebp-0x48]` | wsa_ret | 4 |
-| `[ebp-0x4c]` | listen_socket | 4 |
-| `[ebp-0x50]` | bind_ret | 4 |
-| `[ebp-0x54]` | listen_ret | 4 |
-| `[ebp-0x58]` | client_socket | 4 |
-| `[ebp-0x5c]` | cpa_ret | 4 |
+| `[ebp-0x4c]` | wsa_ret | 4 |
+| `[ebp-0x50]` | listen_socket | 4 |
+| `[ebp-0x54]` | bind_ret | 4 |
+| `[ebp-0x58]` | listen_ret | 4 |
+| `[ebp-0x5c]` | client_socket | 4 |
+| `[ebp-0x60]` | cpa_ret | 4 |
 
 ## Structures
 
@@ -77,15 +78,34 @@ Resolution: PEB walk
 
 | API | Hash | Slot | Category |
 |-----|------|------|----------|
-| LoadLibraryA | `0xec0e4e8e` | `[ebp-0x28]` | library |
-| CreateProcessA | `0x16b3fe72` | `[ebp-0x40]` | process |
-| ExitProcess | `0x73e2d87e` | `[ebp-0x44]` | process |
+| GetProcAddress | `0x7c0dfcaa` | `[ebp-0x28]` | library |
+| LoadLibraryA | `0xec0e4e8e` | `[ebp-0x2c]` | library |
+| CreateProcessA | `0x16b3fe72` | `[ebp-0x44]` | process |
+| ExitProcess | `0x73e2d87e` | `[ebp-0x48]` | process |
 
 ### API Details
 
-#### LoadLibraryA
+#### GetProcAddress
 
 **Slot:** `[ebp-0x28]`
+**Hash:** `0x7c0dfcaa`
+**Module:** kernel32.dll
+**Category:** library
+
+```c
+FARPROC GetProcAddress(HMODULE hModule, LPCSTR lpProcName)
+```
+
+| # | Parameter | Type | Notes |
+|---|-----------|------|-------|
+| 1 | hModule | HMODULE | base address of loaded module |
+| 2 | lpProcName | LPCSTR | function name string |
+
+---
+
+#### LoadLibraryA
+
+**Slot:** `[ebp-0x2c]`
 **Hash:** `0xec0e4e8e`
 **Module:** kernel32.dll
 **Category:** library
@@ -102,7 +122,7 @@ HMODULE LoadLibraryA(LPCSTR lpLibFileName)
 
 #### CreateProcessA
 
-**Slot:** `[ebp-0x40]`
+**Slot:** `[ebp-0x44]`
 **Hash:** `0x16b3fe72`
 **Module:** kernel32.dll
 **Category:** process
@@ -128,7 +148,7 @@ BOOL CreateProcessA(LPCSTR lpApplicationName, LPSTR lpCommandLine, LPSECURITY_AT
 
 #### ExitProcess
 
-**Slot:** `[ebp-0x44]`
+**Slot:** `[ebp-0x48]`
 **Hash:** `0x73e2d87e`
 **Module:** kernel32.dll
 **Category:** process
@@ -151,17 +171,17 @@ Resolution: `LoadLibraryA("ws2_32.dll")` -> base stored at `[ebp-0x24]`
 
 | API | Hash | Slot | Category |
 |-----|------|------|----------|
-| WSAStartup | `0x3bfcedcb` | `[ebp-0x2c]` | network |
-| WSASocketA | `0xadf509d9` | `[ebp-0x30]` | network |
-| bind | `0xc7701aa4` | `[ebp-0x34]` | network |
-| listen | `0xe92eada4` | `[ebp-0x38]` | network |
-| accept | `0x498649e5` | `[ebp-0x3c]` | network |
+| WSAStartup | `0x3bfcedcb` | `[ebp-0x30]` | network |
+| WSASocketA | `0xadf509d9` | `[ebp-0x34]` | network |
+| bind | `0xc7701aa4` | `[ebp-0x38]` | network |
+| listen | `0xe92eada4` | `[ebp-0x3c]` | network |
+| accept | `0x498649e5` | `[ebp-0x40]` | network |
 
 ### API Details
 
 #### WSAStartup
 
-**Slot:** `[ebp-0x2c]`
+**Slot:** `[ebp-0x30]`
 **Hash:** `0x3bfcedcb`
 **Module:** ws2_32.dll
 **Category:** network
@@ -179,7 +199,7 @@ int WSAStartup(WORD wVersionRequested, LPWSADATA lpWSAData)
 
 #### WSASocketA
 
-**Slot:** `[ebp-0x30]`
+**Slot:** `[ebp-0x34]`
 **Hash:** `0xadf509d9`
 **Module:** ws2_32.dll
 **Category:** network
@@ -201,7 +221,7 @@ SOCKET WSASocketA(int af, int type, int protocol, LPWSAPROTOCOL_INFOA lpProtocol
 
 #### bind
 
-**Slot:** `[ebp-0x34]`
+**Slot:** `[ebp-0x38]`
 **Hash:** `0xc7701aa4`
 **Module:** ws2_32.dll
 **Category:** network
@@ -220,7 +240,7 @@ int bind(SOCKET s, const struct sockaddr *addr, int namelen)
 
 #### listen
 
-**Slot:** `[ebp-0x38]`
+**Slot:** `[ebp-0x3c]`
 **Hash:** `0xe92eada4`
 **Module:** ws2_32.dll
 **Category:** network
@@ -238,7 +258,7 @@ int listen(SOCKET s, int backlog)
 
 #### accept
 
-**Slot:** `[ebp-0x3c]`
+**Slot:** `[ebp-0x40]`
 **Hash:** `0x498649e5`
 **Module:** ws2_32.dll
 **Category:** network
@@ -370,14 +390,15 @@ After the PEB walk and hash resolution, each resolved function
 pointer is stored at its stack slot. Verify with:
 
 ```
-dd ebp-0x28 L1    ; LoadLibraryA
-dd ebp-0x2c L1    ; WSAStartup
-dd ebp-0x30 L1    ; WSASocketA
-dd ebp-0x34 L1    ; bind
-dd ebp-0x38 L1    ; listen
-dd ebp-0x3c L1    ; accept
-dd ebp-0x40 L1    ; CreateProcessA
-dd ebp-0x44 L1    ; ExitProcess
+dd ebp-0x28 L1    ; GetProcAddress
+dd ebp-0x2c L1    ; LoadLibraryA
+dd ebp-0x30 L1    ; WSAStartup
+dd ebp-0x34 L1    ; WSASocketA
+dd ebp-0x38 L1    ; bind
+dd ebp-0x3c L1    ; listen
+dd ebp-0x40 L1    ; accept
+dd ebp-0x44 L1    ; CreateProcessA
+dd ebp-0x48 L1    ; ExitProcess
 ```
 
 ## Inspect Structures Before API Calls
@@ -453,6 +474,7 @@ assembly to pause before each API call. After each call, check
 `eax` for the return value:
 
 ```
+bp <sc_base>+<offset_of_call_GetProcAddress>
 bp <sc_base>+<offset_of_call_LoadLibraryA>
 bp <sc_base>+<offset_of_call_WSAStartup>  ; eax=0 on success
 bp <sc_base>+<offset_of_call_WSASocketA>  ; eax=socket handle (not INVALID_SOCKET)

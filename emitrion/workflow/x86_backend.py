@@ -15,6 +15,7 @@ import socket
 import struct
 
 from ..api_database import STRUCT_DATABASE
+from ..build_common import elide_fallthrough_jumps
 from ..encode import (
     encode_byte,
     encode_dword,
@@ -127,6 +128,7 @@ def lower_workflow(
         for block in workflow.blocks:
             lines.extend(lowered[block.name])
 
+    lines = elide_fallthrough_jumps(lines)
     return "\n".join(lines)
 
 

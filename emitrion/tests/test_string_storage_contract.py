@@ -232,3 +232,35 @@ class TestDebugRunnerDiagnostics:
         assert "GetExitCodeThread" in result.debug_runner
         assert "ACCESS_VIOLATION" in result.debug_runner
         assert "STATUS_BREAKPOINT" in result.debug_runner
+
+
+class TestFallthroughJumpElision:
+    """Fall-through jumps (jmp wf_X followed by wf_X:) must be elided.
+
+    NASM encodes a zero-displacement short jump as eb 00, injecting a null
+    byte into the shellcode.
+    """
+
+    def test_no_fallthrough_jumps_in_workflow(self, manifest_dir, monkeypatch):
+        monkeypatch.setenv("SOURCE_DATE_EPOCH", "0")
+        result = build(
+            str(manifest_dir / "copy_userprofile_exec.yaml"),
+            template_name="ir_copy_userprofile_exec",
+            out_dir="/dev/null",
+            assemble=False,
+        )
+        lines = result.asm.splitlines()
+        for i, line in enumerate(lines):
+            m = re.match(r'\s*jmp\s+(wf_\S+)\s*$', line.strip())
+            if not m:
+                continue
+            target_label = m.group(1) + ":"
+            j = i + 1
+            while j < len(lines) and (
+                not lines[j].strip() or lines[j].strip().startswith(";")
+            ):
+                j += 1
+            assert j >= len(lines) or lines[j].strip() != target_label, (
+                f"Fall-through jump at line {i+1}: '{line.strip()}' "
+                f"immediately before '{target_label}' produces eb 00 (null byte)"
+            )

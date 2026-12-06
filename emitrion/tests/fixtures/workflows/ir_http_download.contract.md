@@ -30,30 +30,31 @@ Frame: `mov ebp, esp` / `sub esp, 0x200` (0x200 bytes reserved)
 
 | Offset | API | Module |
 |--------|-----|--------|
-| `[ebp-0x28]` | LoadLibraryA | kernel32.dll |
-| `[ebp-0x2c]` | InternetOpenA | wininet.dll |
-| `[ebp-0x30]` | InternetOpenUrlA | wininet.dll |
-| `[ebp-0x34]` | VirtualAlloc | kernel32.dll |
-| `[ebp-0x38]` | InternetReadFile | wininet.dll |
-| `[ebp-0x3c]` | InternetCloseHandle | wininet.dll |
-| `[ebp-0x40]` | CreateFileA | kernel32.dll |
-| `[ebp-0x44]` | WriteFile | kernel32.dll |
-| `[ebp-0x48]` | CloseHandle | kernel32.dll |
-| `[ebp-0x4c]` | WinExec | kernel32.dll |
-| `[ebp-0x50]` | ExitProcess | kernel32.dll |
+| `[ebp-0x28]` | GetProcAddress | kernel32.dll |
+| `[ebp-0x2c]` | LoadLibraryA | kernel32.dll |
+| `[ebp-0x30]` | InternetOpenA | wininet.dll |
+| `[ebp-0x34]` | InternetOpenUrlA | wininet.dll |
+| `[ebp-0x38]` | VirtualAlloc | kernel32.dll |
+| `[ebp-0x3c]` | InternetReadFile | wininet.dll |
+| `[ebp-0x40]` | InternetCloseHandle | wininet.dll |
+| `[ebp-0x44]` | CreateFileA | kernel32.dll |
+| `[ebp-0x48]` | WriteFile | kernel32.dll |
+| `[ebp-0x4c]` | CloseHandle | kernel32.dll |
+| `[ebp-0x50]` | WinExec | kernel32.dll |
+| `[ebp-0x54]` | ExitProcess | kernel32.dll |
 
 ## Variables
 
 | Offset | Variable | Size |
 |--------|----------|------|
-| `[ebp-0x54]` | bytes_read | 4 |
-| `[ebp-0x58]` | bytes_total | 4 |
-| `[ebp-0x5c]` | inet_session | 4 |
-| `[ebp-0x60]` | inet_url | 4 |
-| `[ebp-0x64]` | virt_buf | 4 |
-| `[ebp-0x68]` | read_ret | 4 |
-| `[ebp-0x6c]` | file_handle | 4 |
-| `[ebp-0x70]` | exec_ret | 4 |
+| `[ebp-0x58]` | bytes_read | 4 |
+| `[ebp-0x5c]` | bytes_total | 4 |
+| `[ebp-0x60]` | inet_session | 4 |
+| `[ebp-0x64]` | inet_url | 4 |
+| `[ebp-0x68]` | virt_buf | 4 |
+| `[ebp-0x6c]` | read_ret | 4 |
+| `[ebp-0x70]` | file_handle | 4 |
+| `[ebp-0x74]` | exec_ret | 4 |
 
 ## Structures
 
@@ -79,19 +80,38 @@ Resolution: PEB walk
 
 | API | Hash | Slot | Category |
 |-----|------|------|----------|
-| LoadLibraryA | `0xec0e4e8e` | `[ebp-0x28]` | library |
-| VirtualAlloc | `0x91afca54` | `[ebp-0x34]` | memory |
-| CreateFileA | `0x7c0017a5` | `[ebp-0x40]` | filesystem |
-| WriteFile | `0xe80a791f` | `[ebp-0x44]` | filesystem |
-| CloseHandle | `0x0ffd97fb` | `[ebp-0x48]` | synchronization |
-| WinExec | `0x0e8afe98` | `[ebp-0x4c]` | process |
-| ExitProcess | `0x73e2d87e` | `[ebp-0x50]` | process |
+| GetProcAddress | `0x7c0dfcaa` | `[ebp-0x28]` | library |
+| LoadLibraryA | `0xec0e4e8e` | `[ebp-0x2c]` | library |
+| VirtualAlloc | `0x91afca54` | `[ebp-0x38]` | memory |
+| CreateFileA | `0x7c0017a5` | `[ebp-0x44]` | filesystem |
+| WriteFile | `0xe80a791f` | `[ebp-0x48]` | filesystem |
+| CloseHandle | `0x0ffd97fb` | `[ebp-0x4c]` | synchronization |
+| WinExec | `0x0e8afe98` | `[ebp-0x50]` | process |
+| ExitProcess | `0x73e2d87e` | `[ebp-0x54]` | process |
 
 ### API Details
 
-#### LoadLibraryA
+#### GetProcAddress
 
 **Slot:** `[ebp-0x28]`
+**Hash:** `0x7c0dfcaa`
+**Module:** kernel32.dll
+**Category:** library
+
+```c
+FARPROC GetProcAddress(HMODULE hModule, LPCSTR lpProcName)
+```
+
+| # | Parameter | Type | Notes |
+|---|-----------|------|-------|
+| 1 | hModule | HMODULE | base address of loaded module |
+| 2 | lpProcName | LPCSTR | function name string |
+
+---
+
+#### LoadLibraryA
+
+**Slot:** `[ebp-0x2c]`
 **Hash:** `0xec0e4e8e`
 **Module:** kernel32.dll
 **Category:** library
@@ -108,7 +128,7 @@ HMODULE LoadLibraryA(LPCSTR lpLibFileName)
 
 #### VirtualAlloc
 
-**Slot:** `[ebp-0x34]`
+**Slot:** `[ebp-0x38]`
 **Hash:** `0x91afca54`
 **Module:** kernel32.dll
 **Category:** memory
@@ -128,7 +148,7 @@ LPVOID VirtualAlloc(LPVOID lpAddress, SIZE_T dwSize, DWORD flAllocationType, DWO
 
 #### CreateFileA
 
-**Slot:** `[ebp-0x40]`
+**Slot:** `[ebp-0x44]`
 **Hash:** `0x7c0017a5`
 **Module:** kernel32.dll
 **Category:** filesystem
@@ -151,7 +171,7 @@ HANDLE CreateFileA(LPCSTR lpFileName, DWORD dwDesiredAccess, DWORD dwShareMode, 
 
 #### WriteFile
 
-**Slot:** `[ebp-0x44]`
+**Slot:** `[ebp-0x48]`
 **Hash:** `0xe80a791f`
 **Module:** kernel32.dll
 **Category:** filesystem
@@ -172,7 +192,7 @@ BOOL WriteFile(HANDLE hFile, LPCVOID lpBuffer, DWORD nNumberOfBytesToWrite, LPDW
 
 #### CloseHandle
 
-**Slot:** `[ebp-0x48]`
+**Slot:** `[ebp-0x4c]`
 **Hash:** `0x0ffd97fb`
 **Module:** kernel32.dll
 **Category:** synchronization
@@ -189,7 +209,7 @@ BOOL CloseHandle(HANDLE hObject)
 
 #### WinExec
 
-**Slot:** `[ebp-0x4c]`
+**Slot:** `[ebp-0x50]`
 **Hash:** `0x0e8afe98`
 **Module:** kernel32.dll
 **Category:** process
@@ -207,7 +227,7 @@ UINT WinExec(LPCSTR lpCmdLine, UINT uCmdShow)
 
 #### ExitProcess
 
-**Slot:** `[ebp-0x50]`
+**Slot:** `[ebp-0x54]`
 **Hash:** `0x73e2d87e`
 **Module:** kernel32.dll
 **Category:** process
@@ -230,16 +250,16 @@ Resolution: `LoadLibraryA("wininet.dll")` -> base stored at `[ebp-0x24]`
 
 | API | Hash | Slot | Category |
 |-----|------|------|----------|
-| InternetOpenA | `0x57e84429` | `[ebp-0x2c]` | internet |
-| InternetOpenUrlA | `0x7e0fed49` | `[ebp-0x30]` | internet |
-| InternetReadFile | `0x5fe34b8b` | `[ebp-0x38]` | internet |
-| InternetCloseHandle | `0xfa9b69c7` | `[ebp-0x3c]` | internet |
+| InternetOpenA | `0x57e84429` | `[ebp-0x30]` | internet |
+| InternetOpenUrlA | `0x7e0fed49` | `[ebp-0x34]` | internet |
+| InternetReadFile | `0x5fe34b8b` | `[ebp-0x3c]` | internet |
+| InternetCloseHandle | `0xfa9b69c7` | `[ebp-0x40]` | internet |
 
 ### API Details
 
 #### InternetOpenA
 
-**Slot:** `[ebp-0x2c]`
+**Slot:** `[ebp-0x30]`
 **Hash:** `0x57e84429`
 **Module:** wininet.dll
 **Category:** internet
@@ -260,7 +280,7 @@ HINTERNET InternetOpenA(LPCSTR lpszAgent, DWORD dwAccessType, LPCSTR lpszProxy, 
 
 #### InternetOpenUrlA
 
-**Slot:** `[ebp-0x30]`
+**Slot:** `[ebp-0x34]`
 **Hash:** `0x7e0fed49`
 **Module:** wininet.dll
 **Category:** internet
@@ -282,7 +302,7 @@ HINTERNET InternetOpenUrlA(HINTERNET hInternet, LPCSTR lpszUrl, LPCSTR lpszHeade
 
 #### InternetReadFile
 
-**Slot:** `[ebp-0x38]`
+**Slot:** `[ebp-0x3c]`
 **Hash:** `0x5fe34b8b`
 **Module:** wininet.dll
 **Category:** internet
@@ -302,7 +322,7 @@ BOOL InternetReadFile(HINTERNET hFile, LPVOID lpBuffer, DWORD dwNumberOfBytesToR
 
 #### InternetCloseHandle
 
-**Slot:** `[ebp-0x3c]`
+**Slot:** `[ebp-0x40]`
 **Hash:** `0xfa9b69c7`
 **Module:** wininet.dll
 **Category:** internet
@@ -390,17 +410,18 @@ After the PEB walk and hash resolution, each resolved function
 pointer is stored at its stack slot. Verify with:
 
 ```
-dd ebp-0x28 L1    ; LoadLibraryA
-dd ebp-0x2c L1    ; InternetOpenA
-dd ebp-0x30 L1    ; InternetOpenUrlA
-dd ebp-0x34 L1    ; VirtualAlloc
-dd ebp-0x38 L1    ; InternetReadFile
-dd ebp-0x3c L1    ; InternetCloseHandle
-dd ebp-0x40 L1    ; CreateFileA
-dd ebp-0x44 L1    ; WriteFile
-dd ebp-0x48 L1    ; CloseHandle
-dd ebp-0x4c L1    ; WinExec
-dd ebp-0x50 L1    ; ExitProcess
+dd ebp-0x28 L1    ; GetProcAddress
+dd ebp-0x2c L1    ; LoadLibraryA
+dd ebp-0x30 L1    ; InternetOpenA
+dd ebp-0x34 L1    ; InternetOpenUrlA
+dd ebp-0x38 L1    ; VirtualAlloc
+dd ebp-0x3c L1    ; InternetReadFile
+dd ebp-0x40 L1    ; InternetCloseHandle
+dd ebp-0x44 L1    ; CreateFileA
+dd ebp-0x48 L1    ; WriteFile
+dd ebp-0x4c L1    ; CloseHandle
+dd ebp-0x50 L1    ; WinExec
+dd ebp-0x54 L1    ; ExitProcess
 ```
 
 ## Inspect Structures Before API Calls
@@ -426,6 +447,7 @@ assembly to pause before each API call. After each call, check
 `eax` for the return value:
 
 ```
+bp <sc_base>+<offset_of_call_GetProcAddress>
 bp <sc_base>+<offset_of_call_LoadLibraryA>
 bp <sc_base>+<offset_of_call_InternetOpenA>
 bp <sc_base>+<offset_of_call_InternetOpenUrlA>

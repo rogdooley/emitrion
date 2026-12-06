@@ -30,19 +30,20 @@ Frame: `mov ebp, esp` / `sub esp, 0x200` (0x200 bytes reserved)
 
 | Offset | API | Module |
 |--------|-----|--------|
-| `[ebp-0x28]` | LoadLibraryA | kernel32.dll |
-| `[ebp-0x2c]` | GetUserNameA | advapi32.dll |
-| `[ebp-0x30]` | WinExec | kernel32.dll |
-| `[ebp-0x34]` | ExitProcess | kernel32.dll |
+| `[ebp-0x28]` | GetProcAddress | kernel32.dll |
+| `[ebp-0x2c]` | LoadLibraryA | kernel32.dll |
+| `[ebp-0x30]` | GetUserNameA | advapi32.dll |
+| `[ebp-0x34]` | WinExec | kernel32.dll |
+| `[ebp-0x38]` | ExitProcess | kernel32.dll |
 
 ## Variables
 
 | Offset | Variable | Size |
 |--------|----------|------|
-| `[ebp-0x38]` | username_len | 4 |
-| `[ebp-0x3c]` | advapi_base | 4 |
-| `[ebp-0x40]` | getuser_ret | 4 |
-| `[ebp-0x44]` | exec_ret | 4 |
+| `[ebp-0x3c]` | username_len | 4 |
+| `[ebp-0x40]` | advapi_base | 4 |
+| `[ebp-0x44]` | getuser_ret | 4 |
+| `[ebp-0x48]` | exec_ret | 4 |
 
 ## Structures
 
@@ -69,15 +70,34 @@ Resolution: PEB walk
 
 | API | Hash | Slot | Category |
 |-----|------|------|----------|
-| LoadLibraryA | `0xec0e4e8e` | `[ebp-0x28]` | library |
-| WinExec | `0x0e8afe98` | `[ebp-0x30]` | process |
-| ExitProcess | `0x73e2d87e` | `[ebp-0x34]` | process |
+| GetProcAddress | `0x7c0dfcaa` | `[ebp-0x28]` | library |
+| LoadLibraryA | `0xec0e4e8e` | `[ebp-0x2c]` | library |
+| WinExec | `0x0e8afe98` | `[ebp-0x34]` | process |
+| ExitProcess | `0x73e2d87e` | `[ebp-0x38]` | process |
 
 ### API Details
 
-#### LoadLibraryA
+#### GetProcAddress
 
 **Slot:** `[ebp-0x28]`
+**Hash:** `0x7c0dfcaa`
+**Module:** kernel32.dll
+**Category:** library
+
+```c
+FARPROC GetProcAddress(HMODULE hModule, LPCSTR lpProcName)
+```
+
+| # | Parameter | Type | Notes |
+|---|-----------|------|-------|
+| 1 | hModule | HMODULE | base address of loaded module |
+| 2 | lpProcName | LPCSTR | function name string |
+
+---
+
+#### LoadLibraryA
+
+**Slot:** `[ebp-0x2c]`
 **Hash:** `0xec0e4e8e`
 **Module:** kernel32.dll
 **Category:** library
@@ -94,7 +114,7 @@ HMODULE LoadLibraryA(LPCSTR lpLibFileName)
 
 #### WinExec
 
-**Slot:** `[ebp-0x30]`
+**Slot:** `[ebp-0x34]`
 **Hash:** `0x0e8afe98`
 **Module:** kernel32.dll
 **Category:** process
@@ -112,7 +132,7 @@ UINT WinExec(LPCSTR lpCmdLine, UINT uCmdShow)
 
 #### ExitProcess
 
-**Slot:** `[ebp-0x34]`
+**Slot:** `[ebp-0x38]`
 **Hash:** `0x73e2d87e`
 **Module:** kernel32.dll
 **Category:** process
@@ -135,13 +155,13 @@ Resolution: `LoadLibraryA("advapi32.dll")` -> base stored at `[ebp-0x24]`
 
 | API | Hash | Slot | Category |
 |-----|------|------|----------|
-| GetUserNameA | `0x5c52aa34` | `[ebp-0x2c]` | identity |
+| GetUserNameA | `0x5c52aa34` | `[ebp-0x30]` | identity |
 
 ### API Details
 
 #### GetUserNameA
 
-**Slot:** `[ebp-0x2c]`
+**Slot:** `[ebp-0x30]`
 **Hash:** `0x5c52aa34`
 **Module:** advapi32.dll
 **Category:** identity
@@ -233,10 +253,11 @@ After the PEB walk and hash resolution, each resolved function
 pointer is stored at its stack slot. Verify with:
 
 ```
-dd ebp-0x28 L1    ; LoadLibraryA
-dd ebp-0x2c L1    ; GetUserNameA
-dd ebp-0x30 L1    ; WinExec
-dd ebp-0x34 L1    ; ExitProcess
+dd ebp-0x28 L1    ; GetProcAddress
+dd ebp-0x2c L1    ; LoadLibraryA
+dd ebp-0x30 L1    ; GetUserNameA
+dd ebp-0x34 L1    ; WinExec
+dd ebp-0x38 L1    ; ExitProcess
 ```
 
 ## Inspect Structures Before API Calls
@@ -267,6 +288,7 @@ assembly to pause before each API call. After each call, check
 `eax` for the return value:
 
 ```
+bp <sc_base>+<offset_of_call_GetProcAddress>
 bp <sc_base>+<offset_of_call_LoadLibraryA>
 bp <sc_base>+<offset_of_call_GetUserNameA>
 bp <sc_base>+<offset_of_call_WinExec>  ; eax>31 on success

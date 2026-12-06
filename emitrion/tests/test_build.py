@@ -54,7 +54,14 @@ def test_build_all_hashes_match_ror13(manifest_dir, tmp_path):
         out_dir=str(tmp_path),
         assemble=False,
     )
+    from emitrion.api_database import API_DATABASE
     for name in manifest.functions:
+        dll = API_DATABASE[name].module
+        if dll != "kernel32.dll":
+            assert f"emit_push: \"{name}\"" in result.asm, (
+                f"Non-kernel32 function {name} should use GetProcAddress (push name)"
+            )
+            continue
         expected = ror13(name)
         hex_str = f"0x{expected:08x}"
         if hex_str in result.asm:

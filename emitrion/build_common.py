@@ -274,6 +274,32 @@ class _AlignedAssembleResult:
     nasm_listing: str | None = None
 
 
+def elide_fallthrough_jumps(lines: list[str]) -> list[str]:
+    """Remove jmp instructions whose target is the immediately following label.
+
+    NASM encodes a zero-displacement short jump as ``eb 00``, which injects a
+    null byte into the shellcode.  This pass drops any ``jmp wf_X`` that is
+    immediately followed (ignoring blanks and comments) by the ``wf_X:`` label.
+    """
+    out: list[str] = []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        stripped = line.strip()
+        m = re.match(r'jmp\s+(wf_\S+)\s*$', stripped)
+        if m:
+            target_label = m.group(1) + ":"
+            j = i + 1
+            while j < len(lines) and (not lines[j].strip() or lines[j].strip().startswith(";")):
+                j += 1
+            if j < len(lines) and lines[j].strip() == target_label:
+                i += 1
+                continue
+        out.append(line)
+        i += 1
+    return out
+
+
 def _assemble_aligned(
     asm: str, badchars: set[int], max_nops: int = 64,
 ) -> _AlignedAssembleResult:
@@ -543,6 +569,8 @@ def _merge_template_requirements(
     )
     if needs_loadlib and "LoadLibraryA" not in existing_funcs:
         new_funcs.insert(0, "LoadLibraryA")
+    if needs_loadlib and "GetProcAddress" not in existing_funcs:
+        new_funcs.insert(0, "GetProcAddress")
 
     if not new_funcs and not new_vars and not new_strings:
         return manifest

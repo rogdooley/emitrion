@@ -35,16 +35,17 @@ Frame: `mov ebp, esp` / `sub esp, 0x400` (0x400 bytes reserved)
 | `[ebp-0x30]` | WSAStartup | ws2_32.dll |
 | `[ebp-0x34]` | WSASocketA | ws2_32.dll |
 | `[ebp-0x38]` | connect | ws2_32.dll |
-| `[ebp-0x3c]` | ExitProcess | kernel32.dll |
+| `[ebp-0x3c]` | GetProcAddress | kernel32.dll |
+| `[ebp-0x40]` | ExitProcess | kernel32.dll |
 
 ## Variables
 
 | Offset | Variable | Size |
 |--------|----------|------|
-| `[ebp-0x40]` | socket_handle | 4 |
-| `[ebp-0x44]` | wsa_ret | 4 |
-| `[ebp-0x48]` | conn_ret | 4 |
-| `[ebp-0x4c]` | cpa_ret | 4 |
+| `[ebp-0x44]` | socket_handle | 4 |
+| `[ebp-0x48]` | wsa_ret | 4 |
+| `[ebp-0x4c]` | conn_ret | 4 |
+| `[ebp-0x50]` | cpa_ret | 4 |
 
 ## Structures
 
@@ -76,7 +77,8 @@ Resolution: PEB walk
 |-----|------|------|----------|
 | CreateProcessA | `0x16b3fe72` | `[ebp-0x28]` | process |
 | LoadLibraryA | `0xec0e4e8e` | `[ebp-0x2c]` | library |
-| ExitProcess | `0x73e2d87e` | `[ebp-0x3c]` | process |
+| GetProcAddress | `0x7c0dfcaa` | `[ebp-0x3c]` | library |
+| ExitProcess | `0x73e2d87e` | `[ebp-0x40]` | process |
 
 ### API Details
 
@@ -123,9 +125,27 @@ HMODULE LoadLibraryA(LPCSTR lpLibFileName)
 
 ---
 
-#### ExitProcess
+#### GetProcAddress
 
 **Slot:** `[ebp-0x3c]`
+**Hash:** `0x7c0dfcaa`
+**Module:** kernel32.dll
+**Category:** library
+
+```c
+FARPROC GetProcAddress(HMODULE hModule, LPCSTR lpProcName)
+```
+
+| # | Parameter | Type | Notes |
+|---|-----------|------|-------|
+| 1 | hModule | HMODULE | base address of loaded module |
+| 2 | lpProcName | LPCSTR | function name string |
+
+---
+
+#### ExitProcess
+
+**Slot:** `[ebp-0x40]`
 **Hash:** `0x73e2d87e`
 **Module:** kernel32.dll
 **Category:** process
@@ -333,7 +353,8 @@ dd ebp-0x2c L1    ; LoadLibraryA
 dd ebp-0x30 L1    ; WSAStartup
 dd ebp-0x34 L1    ; WSASocketA
 dd ebp-0x38 L1    ; connect
-dd ebp-0x3c L1    ; ExitProcess
+dd ebp-0x3c L1    ; GetProcAddress
+dd ebp-0x40 L1    ; ExitProcess
 ```
 
 ## Inspect Structures Before API Calls
@@ -418,6 +439,7 @@ bp <sc_base>+<offset_of_call_LoadLibraryA>
 bp <sc_base>+<offset_of_call_WSAStartup>  ; eax=0 on success
 bp <sc_base>+<offset_of_call_WSASocketA>  ; eax=socket handle (not INVALID_SOCKET)
 bp <sc_base>+<offset_of_call_connect>  ; eax=0 on success
+bp <sc_base>+<offset_of_call_GetProcAddress>
 bp <sc_base>+<offset_of_call_ExitProcess>  ; does not return
 ```
 
