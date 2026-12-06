@@ -424,12 +424,14 @@ def compose_asm_x64(
         "    mov  rbp, rsp",
         "    and  rsp, -16",
         *_emit_stack_reserve_x64(layout.frame_size, bc),
+        "ckpt_stack_ready:",
         "",
         "    ; Bootstrap: find kernel32 via PEB walk (GS:[0x60])",
         "    call find_module",
         "    call get_export_directory",
         "    call get_export_tables",
         "    call save_export_context",
+        "ckpt_peb_done:",
         "",
     ]
 
@@ -451,6 +453,8 @@ def compose_asm_x64(
         if resolution.strip():
             parts.append(resolution)
 
+    parts += ["ckpt_api_ready:", ""]
+
     # String construction
     parts += [
         "; -- String Construction (x64) --",
@@ -461,6 +465,8 @@ def compose_asm_x64(
         parts.append(str_asm)
     else:
         parts += ["; (no strings)", ""]
+
+    parts += ["ckpt_strings_done:", ""]
 
     # Structure initialization (skipped when workflow template handles it)
     from .workflow.reference import WorkflowTemplate as _WT
@@ -480,6 +486,8 @@ def compose_asm_x64(
             parts.append(struct_asm)
         else:
             parts += ["; (no structures)", ""]
+
+    parts += ["ckpt_structs_done:", ""]
 
     # Payload
     parts += [
@@ -1143,6 +1151,7 @@ def build_x64(
         _merge_template_requirements,
         serialize_stack_layout,
     )
+    from .checkpoints import generate_checkpoints_json
     from .schema import load as load_manifest
     from .stack_alloc_x64 import build_layout_x64
     from .workflow.ir import CallAPI
@@ -1235,6 +1244,15 @@ def build_x64(
 
     contract_md = _emit_contract_md_x64(manifest, layout, sc_bytes)
 
+    slot_names = {s.name for s in layout.all_slots()}
+    checkpoints_json = generate_checkpoints_json(
+        arch="x64",
+        frame_size=layout.frame_size,
+        binary_sha256=None,
+        binary_size=len(sc_bytes) if sc_bytes else None,
+        slot_names=slot_names,
+    )
+
     return BuildResult(
         manifest_path=manifest_path,
         asm=asm,
@@ -1246,6 +1264,7 @@ def build_x64(
         debug_runner=generate_debug_runner_x64(asm),
         layout=layout,
         stack_layout_json=serialize_stack_layout(layout, "x64"),
+        checkpoints_json=checkpoints_json,
         assembler=assembler,
         asm_errors=asm_errors if asm_errors else None,
         encoded_bytes=encoded_bytes,

@@ -30,11 +30,12 @@ from .build_common import (
     _resolve_lhost,
     _strip_comments,  # noqa: F401 - compatibility re-export for build consumers
     _to_keystone,
-    serialize_stack_layout,
     _to_nasm,  # noqa: F401 - compatibility re-export for build consumers
     _write_text,  # noqa: F401 - compatibility re-export for build consumers
+    serialize_stack_layout,
     write_outputs,
 )
+from .checkpoints import generate_checkpoints_json
 from .doc_gen import emit_full_contract_md
 from .payload_templates.base import PayloadTemplate, TemplateConfig
 from .schema import CANONICAL_TEMPLATES, Manifest
@@ -821,12 +822,14 @@ def compose_asm(
         "    mov  ebp, esp",
         "    xor  ecx, ecx",
         *_emit_stack_reserve(layout.frame_size, config.badchars),
+        "ckpt_stack_ready:",
         "",
         "    ; Bootstrap: find kernel32 via PEB walk",
         "    call find_module",
         "    call get_export_directory",
         "    call get_export_tables",
         "    call save_export_context",
+        "ckpt_peb_done:",
         "",
     ]
 
@@ -851,6 +854,8 @@ def compose_asm(
             parts.append(resolution)
 
     parts += [
+        "ckpt_api_ready:",
+        "",
         "; -- String Construction --",
         "",
     ]
@@ -861,6 +866,8 @@ def compose_asm(
         parts += ["; (no strings)", ""]
 
     parts += [
+        "ckpt_strings_done:",
+        "",
         "; -- Structure Initialization --",
         "",
     ]
@@ -871,6 +878,8 @@ def compose_asm(
         parts += ["; (no structures)", ""]
 
     parts += [
+        "ckpt_structs_done:",
+        "",
         "; -- Payload --",
         "",
     ]
@@ -1026,6 +1035,26 @@ def build(
         shellcode_size=len(raw) if raw else None,
     )
 
+    import json as _json
+    _sym_names: set[str] | None = None
+    _bin_sha: str | None = None
+    _bin_size: int | None = len(raw) if raw else None
+    if symbol_map_json:
+        _smap = _json.loads(symbol_map_json)
+        _sym_names = {s["name"] for s in _smap.get("symbols", [])}
+        _bin_sha = _smap.get("binary_sha256")
+        if _bin_size is None:
+            _bin_size = _smap.get("binary_size")
+    slot_names = {s.name for s in layout.all_slots()}
+    checkpoints_json = generate_checkpoints_json(
+        arch="x86",
+        frame_size=layout.frame_size,
+        binary_sha256=_bin_sha,
+        binary_size=_bin_size,
+        symbol_names=_sym_names,
+        slot_names=slot_names,
+    )
+
     return BuildResult(
         manifest_path=manifest_path,
         asm=asm,
@@ -1039,6 +1068,7 @@ def build(
         code_snippet=_generate_code_snippet(asm),
         layout=layout,
         stack_layout_json=serialize_stack_layout(layout, "x86"),
+        checkpoints_json=checkpoints_json,
         assembler=assembler,
         asm_errors=asm_errors if asm_errors else None,
         nasm_listing=nasm_listing,
@@ -1208,6 +1238,8 @@ def main() -> None:
             print(f"[+] Listing:   {args.out}/asm/listing.lst")
         if result.stack_layout_json:
             print(f"[+] Stack:     {args.out}/asm/stack_layout.json")
+        if result.checkpoints_json:
+            print(f"[+] Evidence:  {args.out}/asm/checkpoints.json")
         if result.encoded_bytes:
             print(f"[+] Encoded:   {len(result.encoded_bytes)} bytes (XOR)")
             print(f"[+] Encoded:   {args.out}/bin/shellcode_encoded.{{bin,hex,py,c}}")
@@ -1231,6 +1263,8 @@ def main() -> None:
             print("[*] Assembly skipped (--no-assemble)")
             if result.stack_layout_json:
                 print(f"[+] Stack:     {args.out}/asm/stack_layout.json")
+            if result.checkpoints_json:
+                print(f"[+] Evidence:  {args.out}/asm/checkpoints.json")
 
 
 if __name__ == "__main__":

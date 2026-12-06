@@ -63,6 +63,7 @@ class BuildResult:
     symbol_map_json: str | None = None
     symbol_map_txt: str | None = None
     stack_layout_json: str | None = None
+    checkpoints_json: str | None = None
     encoded_bytes: bytes | None = None
     encoder_report: str | None = None
     xor_wrapper: str | None = None
@@ -313,6 +314,10 @@ def elide_fallthrough_jumps(lines: list[str]) -> list[str]:
     NASM encodes a zero-displacement short jump as ``eb 00``, which injects a
     null byte into the shellcode.  This pass drops any ``jmp wf_X`` that is
     immediately followed (ignoring blanks and comments) by the ``wf_X:`` label.
+
+    Labels prefixed ``ckpt_`` are evidence checkpoints consumed by external
+    debugger tooling. This pass preserves all labels (it only removes jmp
+    instructions), but future optimization passes must not strip ckpt_ labels.
     """
     out: list[str] = []
     i = 0
@@ -654,6 +659,8 @@ def write_outputs(result: BuildResult, out_dir: str) -> None:
         _write_text(base / "asm" / "symbols.txt", result.symbol_map_txt)
     if result.stack_layout_json:
         _write_text(base / "asm" / "stack_layout.json", result.stack_layout_json)
+    if result.checkpoints_json:
+        _write_text(base / "asm" / "checkpoints.json", result.checkpoints_json)
 
     if result.shellcode_bytes:
         (base / "bin").mkdir(parents=True, exist_ok=True)
