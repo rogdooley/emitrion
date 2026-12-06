@@ -112,12 +112,22 @@ FRAMEWORK_CHECKPOINTS: list[dict[str, Any]] = [
         "frame_valid": True,
         "priority": "recommended",
         "title": "Structure Initialization",
-        "description": "Windows structures initialized",
+        "description": "Framework-initialized structures populated",
         "screenshot_caption": "Initialized structure contents in stack memory",
-        "evidence": "Structure fields match expected initialization values.",
-        "limitations": "Only verifies the initial state, not subsequent modification by API calls.",
+        "evidence": "Structures with explicit initializers contain expected values.",
+        "limitations": (
+            "Only covers structures with framework initializers "
+            "(STARTUPINFOA, PROCESS_INFORMATION, WSADATA, sockaddr_in, "
+            "CHAR_BUFFER_260). Output buffers (CHAR_BUFFER_128) are "
+            "intentionally uninitialized at this point and populated "
+            "later by API calls."
+        ),
         "observations": [
-            {"type": "slot_category", "category": "structure"},
+            {
+                "type": "slot_category",
+                "category": "structure",
+                "note": "Output buffers may contain uninitialized stack data",
+            },
         ],
     },
     {
@@ -129,16 +139,23 @@ FRAMEWORK_CHECKPOINTS: list[dict[str, Any]] = [
         "frame_valid": True,
         "priority": "essential",
         "title": "Payload Entry",
-        "description": "All initialization complete, workflow logic starts",
-        "screenshot_caption": "Full state dump at payload entry",
-        "evidence": "Framework initialization succeeded, all slots populated.",
-        "limitations": "Does not verify payload execution outcome.",
+        "description": "Framework initialization complete, workflow logic starts",
+        "screenshot_caption": "Framework state at payload entry",
+        "evidence": (
+            "Valid stack frame, resolved API function pointers, "
+            "and loaded module bases. Workflow variables are zero "
+            "at this point and populated by subsequent instructions."
+        ),
+        "limitations": (
+            "Workflow-variable slots are not yet populated. "
+            "This checkpoint verifies framework state only, "
+            "not payload execution outcome."
+        ),
         "observations": [
             {"type": "registers"},
             {"type": "stack_displacement"},
             {"type": "slot_category", "category": "api"},
             {"type": "slot_category", "category": "module_base"},
-            {"type": "slot_category", "category": "variable"},
         ],
     },
 ]

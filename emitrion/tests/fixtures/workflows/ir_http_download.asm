@@ -147,6 +147,9 @@ ckpt_stack_ready:
     call get_export_directory
     call get_export_tables
     call save_export_context
+
+    ; Persist kernel32 base into declared module-base slot
+    mov  [ebp-0x20], ebx
 ckpt_peb_done:
 
 ; -- kernel32.dll (peb) --------------------------------------------

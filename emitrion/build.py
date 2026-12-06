@@ -756,6 +756,7 @@ def compose_asm(
     config: TemplateConfig | None = None,
 ) -> str:
     """Compose the full assembly text from all emitter components."""
+    from .encode import safe_mem_store
     config = config or TemplateConfig()
     template_name = type(template).__name__ if template else "none"
 
@@ -829,6 +830,10 @@ def compose_asm(
         "    call get_export_directory",
         "    call get_export_tables",
         "    call save_export_context",
+        "",
+        "    ; Persist kernel32 base into declared module-base slot",
+        *safe_mem_store("ebp", -layout.slot("kernel32.dll").offset, "ebx",
+                        config.badchars, tmp="edx"),
         "ckpt_peb_done:",
         "",
     ]
