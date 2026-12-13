@@ -19,6 +19,7 @@ from ..build_common import elide_fallthrough_jumps
 from ..encode import (
     encode_byte,
     encode_dword,
+    safe_add_imm,
     safe_call_mem,
     safe_dword_store,
     safe_lea,
@@ -419,7 +420,12 @@ class _LoweringContext:
                 loop_label = f"wf_zero_{op.name}"
                 lines.append(f"{loop_label}:")
                 lines.append("    mov  [edi], eax")
-                lines.append("    add  edi, 4")
+                # EAX (zero), ECX (loop counter) and EDI (write ptr) are all
+                # live; LOOP consumes no arithmetic flags. lea needs no scratch.
+                lines.extend(safe_add_imm(
+                    "edi", 4, self.bc,
+                    live=frozenset({"eax", "ecx", "edi"}), flags_needed=frozenset(),
+                ))
                 lines.append(f"    loop {loop_label}")
         else:
             for i in range(dwords):

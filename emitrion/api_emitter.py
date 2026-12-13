@@ -141,7 +141,11 @@ def emit_getprocaddress_resolution(
         lines.append(f"    push eax                    ; hModule = {dll}")
         lines.extend(safe_call_mem("ebp", gpa_off, bc))
         lines.extend(safe_mem_store("ebp", func_off, "eax", bc))
-        lines.extend(safe_add_imm("esp", cleanup, bc, tmp="ecx"))
+        # cdecl cleanup of the pushed proc-name string. The resolved address is
+        # already stored to its slot; only EBP (the frame) must survive across
+        # iterations, and the arithmetic flags are dead.
+        lines.extend(safe_add_imm("esp", cleanup, bc, live=frozenset({"ebp"}),
+                                  flags_needed=frozenset(), tmp="ecx"))
         lines.append("")
 
     while lines and lines[-1] == "":

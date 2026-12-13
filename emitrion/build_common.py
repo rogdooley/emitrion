@@ -59,6 +59,7 @@ class BuildResult:
     layout: object | None = None
     assembler: str | None = None
     asm_errors: list[str] | None = None
+    badchar_violations: list[tuple[int, int]] | None = None
     nasm_listing: str | None = None
     symbol_map_json: str | None = None
     symbol_map_txt: str | None = None

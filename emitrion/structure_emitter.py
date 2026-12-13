@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from .encode import (
     encode_byte,
+    safe_add_imm,
     safe_byte_store,
     safe_dword_store,
     safe_lea,
@@ -53,7 +54,10 @@ def _emit_char_buffer(ref: str, offset: int, size: int, badchars: set[int]) -> s
     lines += [
         "char_buf_zero_loop:",
         "    mov  [edi], eax",
-        "    add  edi, 4",
+        # EAX (zero), ECX (loop counter) and EDI (write ptr) are all live;
+        # LOOP consumes no arithmetic flags. lea needs no scratch.
+        *safe_add_imm("edi", 4, badchars,
+                      live=frozenset({"eax", "ecx", "edi"}), flags_needed=frozenset()),
         "    loop char_buf_zero_loop",
         "",
     ]
@@ -74,7 +78,10 @@ def _emit_startupinfoa(ref: str, offset: int, badchars: set[int]) -> str:
     lines += [
         "startupinfoa_zero_loop:",
         "    mov  [edi], eax",
-        "    add  edi, 4",
+        # EAX (zero), ECX (loop counter) and EDI (write ptr) are all live;
+        # LOOP consumes no arithmetic flags. lea needs no scratch.
+        *safe_add_imm("edi", 4, badchars,
+                      live=frozenset({"eax", "ecx", "edi"}), flags_needed=frozenset()),
         "    loop startupinfoa_zero_loop",
         "",
         *safe_lea("edi", "ebp", offset, badchars),

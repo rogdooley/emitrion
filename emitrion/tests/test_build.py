@@ -413,10 +413,10 @@ def test_build_rejects_assembled_badchars(monkeypatch, manifest_dir, tmp_path):
     assert result.assembler == "keystone"
     assert result.encoded_bytes is None
     assert result.encoder_report is None
-    assert result.asm_errors == [
-        "[!] 1 badchar violation(s) in 3 bytes",
-        "BADCHAR 0x00 at offset 1 (context: 9000c3)",
-    ]
+    # Badchar violations are now recorded separately from assembler errors so
+    # the CLI can report validation status distinctly from generation status.
+    assert result.asm_errors is None
+    assert result.badchar_violations == [(1, 0x00)]
 
 
 def test_cli_prints_assembler_errors(monkeypatch, capsys, tmp_path):
@@ -439,9 +439,10 @@ def test_cli_prints_assembler_errors(monkeypatch, capsys, tmp_path):
         build_module.main()
     assert exc_info.value.code == 1
 
-    output = capsys.readouterr().out
-    assert "[!] Assembly failed:" in output
-    assert "keystone: invalid operand" in output
+    # A run that produces no bytes is a generation failure, reported on stderr.
+    captured = capsys.readouterr()
+    assert "assembly FAILED" in captured.err
+    assert "keystone: invalid operand" in captured.err
 
 
 # ---------------------------------------------------------------------------

@@ -243,71 +243,57 @@ def _cmp_imm_has_badchar(value: int, badchars: set[int]) -> bool:
 
 def safe_cmp_word(
     base: str, offset: int, value: int, badchars: set[int],
-    *, tmp: str = "ecx",
+    *, live, flags_needed=frozenset({"ZF"}), tmp: str = "ecx",
 ) -> list[str]:
-    """Emit a badchar-safe cmp word ptr [base+offset], value.
+    """Emit a badchar-safe cmp word ptr [base+offset], value for an equality test.
 
-    Both the offset displacement and the immediate value can contain badchars.
-    When the value is dirty, uses the 16-bit sub-register form (dx/cx) for
-    xor and cmp to prevent nasm from zero-extending immediates to 32 bits and
-    introducing null bytes.  Falls back to sub (opcode 0x2B) instead of cmp
-    (opcode 0x3B) to keep the comparison opcode itself out of the output.
+    Delegates to the central instruction selector. ``live`` is the set of
+    registers (besides any scratch) whose values must survive; ``flags_needed``
+    is the set of EFLAGS bits the following branch consumes (``{"ZF"}`` for a
+    ``jz``/``jne``). The selector refuses a substitution that cannot reproduce
+    those flags, and never clobbers a live register. See insn_select for why
+    the comparison-opcode fallback (``movzx``+``sub``) reproduces ZF only.
     """
-    fmt = _fmt_offset(offset)
-    offset_dirty = _disp_has_badchar(offset, badchars)
-    value_dirty = _cmp_imm_has_badchar(value, badchars)
-
-    if not offset_dirty and not value_dirty:
-        return [f"    cmp  word ptr [{base}{fmt}], 0x{value:04x}"]
-
-    lines: list[str] = []
-
-    if offset_dirty:
-        lines.extend(encode_dword(offset & 0xFFFFFFFF, badchars, tmp))
-        lines.append(f"    add  {tmp}, {base}")
-        addr = tmp
-    else:
-        addr = f"{base}{fmt}"
-
-    if not value_dirty:
-        lines.append(f"    cmp  word ptr [{addr}], 0x{value:04x}")
-    else:
-        lines.append(f"    movzx {tmp}, word ptr [{addr}]")
-        m1 = _find_mask_byte(value & 0xFF, badchars)
-        m2 = _find_mask_byte((value >> 8) & 0xFF, badchars)
-        mask = m1 | (m2 << 8)
-        encoded = (value ^ mask) & 0xFFFF
-        tmp16 = _REG16.get(tmp, tmp)
-        if not _has_badchar(mask, 2, badchars) and not _has_badchar(encoded, 2, badchars):
-            # 16-bit form: xor dx, imm16 / cmp dx, imm16 uses 66-prefix + 16-bit
-            # immediate -- no 32-bit zero-extension, no null bytes.
-            lines.append(f"    xor  {tmp16}, 0x{mask:04x}")
-            lines.append(f"    cmp  {tmp16}, 0x{encoded:04x}")
-        else:
-            # Fallback: encode full value in second register, compare with sub
-            # (opcode 0x2B) instead of cmp (opcode 0x3B).
-            other = "eax" if tmp != "eax" else "edx"
-            lines.extend(encode_dword(value, badchars, other))
-            lines.append(f"    sub  {tmp}, {other}")
-    return lines
+    from .insn_select import select_cmp_word_eq
+    return select_cmp_word_eq(
+        base, offset, value,
+        badchars=badchars, live=frozenset(live),
+        flags_needed=frozenset(flags_needed), scratch_pref=(tmp,),
+    )
 
 
-def safe_sub_imm(reg: str, value: int, badchars: set[int], *, tmp: str = "ecx") -> list[str]:
-    """Emit a badchar-safe sub reg, imm."""
-    if not _disp_has_badchar(value, badchars):
-        return [f"    sub  {reg}, 0x{value:02x}"]
-    lines = encode_dword(value, badchars, tmp)
-    lines.append(f"    sub  {reg}, {tmp}")
-    return lines
+def safe_sub_imm(
+    reg: str, value: int, badchars: set[int],
+    *, live, flags_needed=frozenset(), tmp: str = "ecx",
+) -> list[str]:
+    """Emit a badchar-safe sub reg, imm via the central instruction selector.
+
+    ``live`` lists registers (besides ``reg``) whose values must survive;
+    ``flags_needed`` lists EFLAGS bits consumed before the next flag write
+    (empty when the arithmetic flags are dead). The selector will not pick a
+    flag-free encoding (``lea``) when a flag is needed, nor clobber a live
+    register when it falls back to a scratch-register form.
+    """
+    from .insn_select import select_sub_imm
+    return select_sub_imm(
+        reg, value, badchars=badchars, live=frozenset(live),
+        flags_needed=frozenset(flags_needed), scratch_pref=(tmp,),
+    )
 
 
-def safe_add_imm(reg: str, offset: int, badchars: set[int], *, tmp: str = "ecx") -> list[str]:
-    """Emit a badchar-safe add reg, imm."""
-    if not _disp_has_badchar(offset, badchars):
-        return [f"    add  {reg}, 0x{offset:02x}"]
-    lines = encode_dword(offset, badchars, tmp)
-    lines.append(f"    add  {reg}, {tmp}")
-    return lines
+def safe_add_imm(
+    reg: str, offset: int, badchars: set[int],
+    *, live, flags_needed=frozenset(), tmp: str = "ecx",
+) -> list[str]:
+    """Emit a badchar-safe add reg, imm via the central instruction selector.
+
+    See safe_sub_imm for the meaning of ``live`` and ``flags_needed``.
+    """
+    from .insn_select import select_add_imm
+    return select_add_imm(
+        reg, offset, badchars=badchars, live=frozenset(live),
+        flags_needed=frozenset(flags_needed), scratch_pref=(tmp,),
+    )
 
 
 def safe_ror_imm(reg: str, value: int, badchars: set[int]) -> list[str]:

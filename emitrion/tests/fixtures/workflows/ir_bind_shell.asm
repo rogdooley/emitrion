@@ -318,7 +318,7 @@ ckpt_strings_done:
     mov  cl, 0x11
 startupinfoa_zero_loop:
     mov  [edi], eax
-    add  edi, 4
+    add  edi, 0x04
     loop startupinfoa_zero_loop
 
     lea  edi, [ebp-0x2e4]
@@ -490,7 +490,7 @@ wf_setup_process:
     mov  cl, 0x11
 wf_zero_si:
     mov  [edi], eax
-    add  edi, 4
+    add  edi, 0x04
     loop wf_zero_si
     ; si.cb
     mov  eax, 0x01010145
