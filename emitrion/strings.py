@@ -442,10 +442,22 @@ def emit_push(
                 k = 0x01
                 key_dword = 0x01010101
                 encoded = (dw ^ key_dword) & 0xFFFFFFFF
-            asm_block = [
-                f"    push {fmt_dword(encoded)}",
-                f"    xor  dword ptr [esp], {fmt_dword(key_dword)}",
-            ]
+            if 0x81 in badchars:
+                # 'xor dword ptr [esp], imm' uses opcode 0x81; when that is a
+                # badchar, build the dword in EAX (accumulator xor, opcode 0x35)
+                # and push it. EAX is scratch during string construction -- this
+                # is the same sequence the verification block already relies on.
+                from .insn_select import select_xor_mask
+                asm_block = [
+                    f"    mov  eax, {fmt_dword(encoded)}",
+                    *select_xor_mask("eax", key_dword, width=4, badchars=badchars),
+                    "    push eax",
+                ]
+            else:
+                asm_block = [
+                    f"    push {fmt_dword(encoded)}",
+                    f"    xor  dword ptr [esp], {fmt_dword(key_dword)}",
+                ]
             vfy_block = [
                 f"    mov  eax, {fmt_dword(encoded)}",
                 f"    xor  eax, {fmt_dword(key_dword)}",

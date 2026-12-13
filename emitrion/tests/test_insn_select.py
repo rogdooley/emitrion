@@ -271,3 +271,122 @@ def test_build_records_violations_when_unavoidable(manifest_dir, tmp_path):
     # 0xFF is unavoidable and selector-unmanaged, so it must be among the
     # recorded violations (extra_badchars merges with the manifest's own set).
     assert any(v == 0xFF for _, v in result.badchar_violations)
+
+
+# ---------------------------------------------------------------------------
+# 7. Bad-character-aware xor-mask encoding (class A: opcode 0x80 / 0x81).
+# ---------------------------------------------------------------------------
+
+from emitrion.insn_select import select_xor_mask  # noqa: E402
+
+NEW_MODEL_LINES = [
+    "xor eax, 0x01010101", "xor edx, 0x01010101", "xor cl, 0x01", "xor al, 0x01",
+    "xchg eax, edx", "xchg eax, ecx", "xor ax, 0x1234", "xor cx, 0x1234",
+    "mov cl, 0x10", "mov ax, 0x1234", "add eax, 0x12345678", "sub ecx, 0x11223344",
+    "xor ecx, 0x7f",
+]
+
+
+@requires_assembler
+@pytest.mark.parametrize("line", NEW_MODEL_LINES)
+def test_extended_byte_model_matches_nasm(line):
+    from emitrion.build_common import _try_assemble_nasm
+    raw, err, _ = _try_assemble_nasm("bits 32\n" + line + "\n")
+    assert raw is not None, err
+    assert bytes(assemble_line(line)) == raw, f"model disagrees with nasm for {line!r}"
+
+
+_P8 = {"al": "eax", "cl": "ecx", "dl": "edx", "bl": "ebx"}
+_P16 = {"ax": "eax", "cx": "ecx", "dx": "edx", "bx": "ebx"}
+
+
+def _run_xor(lines, regs):
+    """Interpret the vocabulary select_xor_mask emits: mov / xor / xchg."""
+    r = {k: v & 0xFFFFFFFF for k, v in regs.items()}
+
+    def rd(t):
+        t = t.strip()
+        if t in r:
+            return r[t]
+        if t in _P8:
+            return r[_P8[t]] & 0xFF
+        if t in _P16:
+            return r[_P16[t]] & 0xFFFF
+        return int(t, 0)
+
+    def wr(t, val):
+        if t in r:
+            r[t] = val & 0xFFFFFFFF
+        elif t in _P8:
+            p = _P8[t]; r[p] = (r[p] & ~0xFF) | (val & 0xFF)
+        elif t in _P16:
+            p = _P16[t]; r[p] = (r[p] & ~0xFFFF) | (val & 0xFFFF)
+
+    for ln in lines:
+        s = ln.split(";", 1)[0].strip()
+        if not s:
+            continue
+        s = re.sub(r"\s+", " ", s)
+        mn, _, rest = s.partition(" ")
+        ops = [o.strip() for o in rest.split(",")]
+        if mn == "mov":
+            wr(ops[0], rd(ops[1]))
+        elif mn == "xchg":
+            r[ops[0]], r[ops[1]] = r[ops[1]], r[ops[0]]
+        elif mn == "xor":
+            wr(ops[0], rd(ops[0]) ^ rd(ops[1]))
+        else:
+            raise AssertionError(f"_run_xor missing: {mn!r}")
+    return r
+
+
+# A set that forbids the immediate-xor opcodes but leaves 0x34/0x35/0x9x clean.
+XOR_BAN = {0x80, 0x81}
+
+
+@pytest.mark.parametrize("reg,mask,width", [
+    ("eax", 0x01010101, 4), ("edx", 0x01010101, 4), ("ecx", 0x11223344, 4),
+    ("cl", 0x01, 1), ("dl", 0x7f, 1), ("cx", 0x1234, 2),
+])
+def test_xor_mask_is_clean_and_equivalent(reg, mask, width):
+    lines = select_xor_mask(reg, mask, width=width, badchars=XOR_BAN)
+    raw = bytes(assemble_lines(lines))
+    assert 0x80 not in raw and 0x81 not in raw
+
+    sentinel = {"eax": 0xAAAAAAAA, "ecx": 0xBBBBBBBB, "edx": 0xCCCCCCCC,
+                "ebx": 0xDDDDDDDD, "esi": 0xEEEEEEEE, "edi": 0x99999999}
+    parent = _P8.get(reg) or _P16.get(reg) or reg
+    before = dict(sentinel)
+    after = _run_xor(lines, sentinel)
+
+    # Target reg's value is xored by the mask at the right width.
+    w = {1: 0xFF, 2: 0xFFFF, 4: 0xFFFFFFFF}[width]
+    assert (after[parent] & w) == ((before[parent] ^ mask) & w)
+    # Every register except the target parent is preserved (EAX included:
+    # the xchg form borrows and restores it).
+    for rname, val in before.items():
+        if rname == parent:
+            continue
+        assert after[rname] == val, f"{rname} clobbered"
+
+
+def test_xor_mask_native_when_opcode_clean():
+    # 0x81 permitted -> compact native xor kept.
+    assert select_xor_mask("edx", 0x01010101, width=4, badchars={0x0A}) == \
+        ["    xor  edx, 0x01010101"]
+
+
+@requires_assembler
+def test_full_build_clean_with_xor_opcodes_banned(manifest_dir, tmp_path):
+    # Realistic set that forces encode_dword/encode_byte masking and the
+    # on-stack string xor, all of whose compact forms use opcode 0x80/0x81.
+    from emitrion.build import build
+    ban = {0x00, 0x0A, 0x11, 0x20, 0x28, 0x80, 0x81}
+    result = build(
+        str(manifest_dir / "revshell.yaml"),
+        out_dir=str(tmp_path), assemble=True, extra_badchars=ban,
+    )
+    assert result.shellcode_bytes is not None
+    assert not result.badchar_violations, result.badchar_violations
+    assert 0x80 not in result.shellcode_bytes
+    assert 0x81 not in result.shellcode_bytes

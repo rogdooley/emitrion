@@ -71,11 +71,15 @@ def _fmt_offset(offset: int) -> str:
     return f"-0x{-offset:02x}"
 
 
-def encode_dword(value: int, badchars: set[int], reg: str = "eax") -> list[str]:
+def encode_dword(value: int, badchars: set[int], reg: str = "eax", *, live=frozenset()) -> list[str]:
     """Return assembly lines that load a 32-bit value into reg, free of badchars.
 
     If the value is already clean, emits a single mov.
-    Otherwise emits mov + xor using a computed per-byte mask.
+    Otherwise emits mov + xor using a computed per-byte mask. The xor step goes
+    through the instruction selector so that, when the xor-immediate opcode
+    (0x81) is itself a badchar, an equivalent badchar-clean form is chosen;
+    ``live`` lets that fallback use an explicit free scratch register when the
+    register-preserving xchg form is unavailable.
     """
     v_bytes = [(value >> (8 * i)) & 0xFF for i in range(4)]
     if not any(b in badchars for b in v_bytes):
@@ -83,9 +87,10 @@ def encode_dword(value: int, badchars: set[int], reg: str = "eax") -> list[str]:
     mask_bytes = [_find_mask_byte(b, badchars) for b in v_bytes]
     mask    = sum(m << (8 * i) for i, m in enumerate(mask_bytes))
     encoded = value ^ mask
+    from .insn_select import select_xor_mask
     return [
         f"    mov  {reg}, 0x{encoded:08x}",
-        f"    xor  {reg}, 0x{mask:08x}",
+        *select_xor_mask(reg, mask, width=4, badchars=badchars, live=frozenset(live)),
     ]
 
 
@@ -101,9 +106,10 @@ def encode_word(value: int, badchars: set[int], reg: str = "ax") -> list[str]:
     mask_bytes = [_find_mask_byte(b, badchars) for b in v_bytes]
     mask    = mask_bytes[0] | (mask_bytes[1] << 8)
     encoded = value ^ mask
+    from .insn_select import select_xor_mask
     return [
         f"    mov  {reg}, 0x{encoded:04x}",
-        f"    xor  {reg}, 0x{mask:04x}",
+        *select_xor_mask(reg, mask, width=2, badchars=badchars),
     ]
 
 
@@ -116,9 +122,10 @@ def encode_byte(value: int, badchars: set[int], reg: str = "al") -> list[str]:
     if value not in badchars:
         return [f"    mov  {reg}, 0x{value:02x}"]
     m = _find_mask_byte(value, badchars)
+    from .insn_select import select_xor_mask
     return [
         f"    mov  {reg}, 0x{(value ^ m):02x}",
-        f"    xor  {reg}, 0x{m:02x}",
+        *select_xor_mask(reg, m, width=1, badchars=badchars),
     ]
 
 

@@ -47,6 +47,18 @@ _REG = {
     "eax": 0, "ecx": 1, "edx": 2, "ebx": 3,
     "esp": 4, "ebp": 5, "esi": 6, "edi": 7,
 }
+_REG8 = {"al": 0, "cl": 1, "dl": 2, "bl": 3, "ah": 4, "ch": 5, "dh": 6, "bh": 7}
+_REG16 = {"ax": 0, "cx": 1, "dx": 2, "bx": 3, "sp": 4, "bp": 5, "si": 6, "di": 7}
+# Parent 32-bit register for each 8/16/32-bit name, for the xchg-through-EAX
+# mask form (see select_xor_mask).
+_XOR_PARENT = {
+    "al": "eax", "cl": "ecx", "dl": "edx", "bl": "ebx",
+    "ah": "eax", "ch": "ecx", "dh": "edx", "bh": "ebx",
+    "ax": "eax", "cx": "ecx", "dx": "edx", "bx": "ebx",
+    "sp": "esp", "bp": "ebp", "si": "esi", "di": "edi",
+    **{r: r for r in _REG},
+}
+_ACC = {1: "al", 2: "ax", 4: "eax"}
 # Scratch preference order: volatile caller-saved registers first.
 _SCRATCH_ORDER = ("ecx", "edx", "eax", "ebx", "esi", "edi")
 # Never silently used as scratch; the frame and stack pointers are structural.
@@ -135,19 +147,42 @@ def assemble_line(line: str) -> list[int] | None:
 
     if mnem in ("add", "sub", "xor") and len(two) == 2:
         dst, src = two[0].lower(), two[1]
-        if is_reg(dst) and is_reg(src):
+        if dst in _REG and is_reg(src):
             opc = {"add": 0x01, "sub": 0x29, "xor": 0x31}[mnem]
             return [opc, _modrm_reg_reg(_REG[src.lower()], dst)]
-        if is_reg(dst):
+        digit = {"add": 0, "sub": 5, "xor": 6}[mnem]
+        if dst in _REG8:
             value = imm(src)
-            digit = {"add": 0, "sub": 5, "xor": 6}[mnem]
-            if mnem != "xor" and -128 <= _as_signed(value) <= 127:
-                return [0x83, 0xC0 | (digit << 3) | _REG[dst], _as_signed(value) & 0xFF]
-            # imm32 form (81 /digit id) -- xor always uses this here
-            return [0x81, 0xC0 | (digit << 3) | _REG[dst], *_le32(value)]
+            if dst == "al":
+                return [{"add": 0x04, "sub": 0x2C, "xor": 0x34}[mnem], value & 0xFF]
+            return [0x80, 0xC0 | (digit << 3) | _REG8[dst], value & 0xFF]
+        if dst in _REG or dst in _REG16:
+            value = imm(src)
+            pre = [0x66] if dst in _REG16 else []
+            rnum = _REG16[dst] if dst in _REG16 else _REG[dst]
+            le = _le16 if dst in _REG16 else _le32
+            # nasm prefers the sign-extended imm8 form (0x83 /digit) when it fits
+            if -128 <= _as_signed(value) <= 127:
+                return [*pre, 0x83, 0xC0 | (digit << 3) | rnum, _as_signed(value) & 0xFF]
+            # accumulator short form for AX/EAX + wide immediate
+            if dst in ("eax", "ax"):
+                return [*pre, {"add": 0x05, "sub": 0x2D, "xor": 0x35}[mnem], *le(value)]
+            return [*pre, 0x81, 0xC0 | (digit << 3) | rnum, *le(value)]
 
-    if mnem == "mov" and len(two) == 2 and is_reg(two[0].lower()):
-        return [0xB8 | _REG[two[0].lower()], *_le32(imm(two[1]))]
+    if mnem == "xchg" and len(two) == 2:
+        a, b = two[0].lower(), two[1].lower()
+        if "eax" in (a, b):
+            other = b if a == "eax" else a
+            return [0x90 | _REG[other]]
+
+    if mnem == "mov" and len(two) == 2:
+        d = two[0].lower()
+        if d in _REG:
+            return [0xB8 | _REG[d], *_le32(imm(two[1]))]
+        if d in _REG8:
+            return [0xB0 | _REG8[d], imm(two[1]) & 0xFF]
+        if d in _REG16:
+            return [0x66, 0xB8 | _REG16[d], *_le16(imm(two[1]))]
 
     if mnem == "lea" and len(two) == 2 and is_reg(two[0].lower()):
         dst = two[0].lower()
@@ -372,4 +407,63 @@ def select_cmp_word_eq(
     return _choose(
         cands, badchars, live, flags_needed,
         what=f"cmp word [{base}+0x{offset:x}], 0x{value:x}",
+    )
+
+
+def _imm_str(value: int, width: int) -> str:
+    return f"0x{value:0{width * 2}x}"
+
+
+def select_xor_mask(
+    reg: str,
+    mask: int,
+    *,
+    width: int,
+    badchars: set[int],
+    live: frozenset[str] = NO_FLAGS,
+) -> list[str]:
+    """Return lines computing ``reg ^= mask`` with no badchar byte.
+
+    The compact ``xor r/m, imm`` encoding uses opcode 0x80 (8-bit) or 0x81
+    (16/32-bit) for every register except the accumulator (AL/AX/EAX, which
+    use 0x34/0x35).  When that opcode is forbidden this returns an equivalent
+    sequence:
+
+      * ``xchg eax, <parent>`` / ``xor <acc>, mask`` / ``xchg eax, <parent>``
+        -- routes the value through the accumulator short form; XCHG does not
+        touch EFLAGS and restores EAX, so NO register is clobbered and no free
+        scratch is required; or
+      * ``mov <tmp>, mask`` / ``xor reg, <tmp>`` (32-bit only) when an explicit
+        free register is available (from ``live``) and the XCHG form is unusable.
+
+    Every form reproduces the EFLAGS effect of ``xor reg, mask`` (flags set
+    from the result); callers of the mask encoders already treat the arithmetic
+    flags as clobbered.  ``reg`` is the operand register (r8/r16/r32).
+    """
+    live = frozenset(live)
+    bc = set(badchars)
+    m = _imm_str(mask, width)
+    acc = _ACC[width]
+    parent = _XOR_PARENT[reg]
+
+    candidates: list[list[str]] = [[f"    xor  {reg}, {m}"]]
+    # XCHG-through-EAX: only when a different, non-structural parent exists.
+    if parent not in ("esp", "ebp", "eax"):
+        candidates.append([
+            f"    xchg eax, {parent}",
+            f"    xor  {acc}, {m}",
+            f"    xchg eax, {parent}",
+        ])
+    # Explicit scratch register (dword only): mov tmp, mask ; xor reg, tmp.
+    if width == 4:
+        tmp = _pick_scratch(live, frozenset({parent}), ())
+        if tmp is not None:
+            candidates.append([f"    mov  {tmp}, {m}", f"    xor  {reg}, {tmp}"])
+
+    for cand in candidates:
+        raw = assemble_lines(cand)
+        if not any(b in bc for b in raw):
+            return cand
+    raise InstructionSelectionError(
+        f"no badchar-clean xor-mask encoding for {reg} ^= {m}"
     )
